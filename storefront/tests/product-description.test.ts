@@ -16,7 +16,7 @@ test('the actual Laravel Description_images field survives product parsing', () 
 
 test('detailed description preserves lines, escapes text and renders distinct backend images', () => {
   const html = renderToStaticMarkup(createElement(ProductDescription, { product: { ...product, health_benefit: 'First line\r\nSecond <b>line</b>', Description_images: ['DescriptionImages/front.jpg', 'DescriptionImages/front.jpg', '/storage/DescriptionImages/details.png'] }, imageOrigin: origin }));
-  assert.ok(html.includes('Detailed description'));
+  assert.ok(html.includes('Product Highlights'));
   assert.ok(html.includes('First line\nSecond line'));
   assert.ok(!html.includes('<b>line</b>'));
   assert.ok(html.includes(`${origin}/storage/DescriptionImages/front.jpg`));

@@ -198,6 +198,7 @@ class SalesReturnController extends Controller
 
             return response()->json(['status' => 'success', 'status2' => $data['status'], 'message' => 'Return status updated.']);
         }
+        abort_if(DB::table('sales_return_items')->where('sales_return_id',$id)->whereIn('product_id',DB::table('products')->where('variant_inventory',1)->select('product_id'))->exists(), 409, 'Legacy variant identity requires reconciliation before inventory or financial changes.');
         $request->validate([
             'status' => 'required|in:requested,accepted,rejected,picked_up,collected,refunded,replaced',
         ]);

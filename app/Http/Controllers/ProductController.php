@@ -9,16 +9,12 @@ use App\Models\Category;
 use App\Models\PackagingType;
 use App\Models\Product;
 use App\Models\Size;
-use App\Models\StockManagement;
 use App\Models\SubCategory;
 use App\Models\Tax;
 use App\Models\Unit;
 use App\Models\weight;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class ProductController extends Controller
 {
@@ -31,23 +27,15 @@ class ProductController extends Controller
 
     public function create()
     {
-        $categories = Category::active()->get();
-        $brands = Brand::active()->get();
-        $packageTypes = PackagingType::active()->get();
-        $units = Unit::active()->get();
-        $sizes = Size::active()->get();
-        $tax_schedules = Tax::active()->get();
-        $weights = weight::active()->get();
+        return view('Product.create', $this->formData());
+    }
 
-        return view('Product.create', [
-            'categories' => $categories,
-            'brands' => $brands,
-            'package_types' => $packageTypes,
-            'sizes' => $sizes,
-            'units' => $units,
-            'taxSchedules' => $tax_schedules,
-            'weights' => $weights,
-        ]);
+    private function formData(?Product $product = null): array
+    {
+        return ['product' => $product, 'categories' => Category::active()->get(), 'subcategories' => SubCategory::active()->get(),
+            'brands' => Brand::active()->get(), 'package_types' => PackagingType::active()->get(), 'sizes' => Size::active()->orderBy('display_order')->get(),
+            'units' => Unit::active()->get(), 'taxSchedules' => Tax::active()->get(), 'weights' => weight::active()->get(),
+            'masters' => \App\Models\ClothingMaster::active()->get()->groupBy('kind'), 'sizeCharts' => \App\Models\SizeChart::where('status', 1)->get()];
     }
 
     public function getSubcategories($categoryId)
@@ -101,108 +89,25 @@ class ProductController extends Controller
 
     public function store(StoreProductRequest $request)
     {
-        DB::transaction(function () use ($request) {
-            $data = [
-                'product_name' => $request->validated()['product_name'],
-                'description' => $request->validated()['product_desc'],
-                'health_benefit' => $request->validated()['health_benefit'],
-                'category_id' => $request->validated()['category'] ?? null,
-                'sub_category_id' => $request->validated()['subcategory'] ?? null,
-                'stock' => $request->validated()['product_stock'] ?? 0,
-                'minimum_stock' => $request->validated()['minimum_stock'] ?? 0,
-                'brand_id' => $request->validated()['product_brand'] ?? null,
-                'size_id' => $request->validated()['product_size'] ?? null,
-                'weight_id' => $request->validated()['product_weight'] ?? null,
-                'unit_id' => $request->validated()['product_unit'] ?? null,
-                'package_type_id' => $request->validated()['package_type'] ?? null,
-                'mrp' => $request->validated()['product_mrp'],
-                'retail' => $request->validated()['retail_price'] ?? 0,
-                'wholesale' => $request->validated()['wholesale_price'] ?? 0,
-                'special_price' => $request->validated()['special_price'] ?? 0,
-                'tax_schedule_id' => $request->validated()['tax_schedule'] ?? null,
-                'hsn_code' => $request->validated()['hsn_code'] ?? null,
-                'discount' => $request->validated()['product_discount'] ?? 0,
-                'discount_type' => $request->validated()['discount_type'] ?? null,
-                'package_weight' => $request->validated()['package_weight'] ?? null,
-                'primary_price' => $request->validated()['primary_price'] ?? 'mrp',
-            ];
+        app(\App\Services\Catalogue\ProductService::class)->save($request);
 
-            $product = Product::create($data);
-
-            // Upload product images
-            if ($request->hasFile('product_images')) {
-                $files = $request->file('product_images');
-                if (! is_array($files)) {
-                    $files = [$files];
-                }
-                foreach ($files as $index => $file) {
-                    $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
-                    $path = $file->storeAs('Products', $filename, 'public');
-
-                    if ($path === false) {
-                        Log::warning('Failed to store product image', [
-                            'product_id' => $product->product_id,
-                            'original_name' => $file->getClientOriginalName(),
-                        ]);
-
-                        continue;
-                    }
-
-                    $product->images()->create([
-                        'image_path' => $path,
-                        'is_primary' => $index === 0 ? 1 : 0,
-                    ]);
-                }
-            }
-
-            // Upload description images
-            if ($request->hasFile('desc_images')) {
-                $files = $request->file('desc_images');
-                if (! is_array($files)) {
-                    $files = [$files];
-                }
-                foreach ($files as $file) {
-                    $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
-                    $path = $file->storeAs('DescriptionImages', $filename, 'public');
-
-                    if ($path === false) {
-                        Log::warning('Failed to store description image', [
-                            'product_id' => $product->product_id,
-                            'original_name' => $file->getClientOriginalName(),
-                        ]);
-
-                        continue;
-                    }
-
-                    $product->descriptionImages()->create([
-                        'image_name' => $path,
-                    ]);
-                }
-            }
-
-            // Create Stock
-            StockManagement::create([
-                'product_id' => $product->product_id,
-                'quantity' => $data['stock'],
-                'stock_status' => 'in_stock',
-                'notes' => 'Stock Created',
-            ]);
-        });
-
-        return redirect()->route('products.create')->with('message', 'success');
+        return redirect()->route('products.index')->with('message', 'Product created successfully.');
     }
 
     public function updateStatus(Product $product)
     {
-        $product->status = ! $product->status;
-        Product::withoutEvents(function () use ($product) {
-            $product->save();
-        });
-        app(\App\Services\Storefront\CatalogInvalidation::class)->changed();
+        $status = DB::transaction(function () use ($product) {
+            $locked = Product::whereKey($product->product_id)->lockForUpdate()->firstOrFail();
+            $locked->status = ! $locked->status;
+            $locked->saveQuietly();
+            app(\App\Services\Storefront\CatalogInvalidation::class)->changed();
+
+            return $locked->status;
+        }, 5);
 
         return response()->json([
             'message' => 'success',
-            'status' => $product->status,
+            'status' => $status,
         ]);
     }
 
@@ -249,47 +154,9 @@ class ProductController extends Controller
 
     public function edit(Product $product)
     {
-        $product->load(['images', 'descriptionImages']);
-        $categories = Category::active()->get();
-        $brands = Brand::active()->get();
-        $packageTypes = PackagingType::active()->get();
-        $units = Unit::active()->get();
-        $sizes = Size::active()->get();
-        $tax_schedules = Tax::active()->get();
-        $weights = weight::active()->get();
-        $gsts = '';
+        $product->load(['images', 'descriptionImages', 'variants.colour', 'variants.size']);
 
-        $priceOptions = [
-            'mrp' => $product->mrp,
-            'retail' => $product->retail,
-            'wholesale' => $product->wholesale,
-            'special_price' => $product->special_price,
-        ];
-
-        if (isset($priceOptions[$product->primary_price]) && $product->taxSchedule) {
-            $gsts = $this->calculateGST($priceOptions[$product->primary_price], (float) $product->taxSchedule->tax_percentage);
-        } else {
-            $gsts = [
-                'cgst_amount' => null,
-                'sgst_amount' => null,
-                'igst_amount' => null,
-                'primary_price' => $priceOptions[$product->primary_price] ?? 0,
-            ];
-        }
-
-        return view('Product.edit', [
-            'product' => $product,
-            'categories' => $categories,
-            'brands' => $brands,
-            'package_types' => $packageTypes,
-            'sizes' => $sizes,
-            'units' => $units,
-            'taxSchedules' => $tax_schedules,
-            'weights' => $weights,
-            'gst' => $gsts,
-            'images' => $product->images,
-            'desc_images' => $product->descriptionImages,
-        ]);
+        return view('Product.edit', $this->formData($product));
     }
 
     public function calculateGST($product_netPrice, $taxPercent)
@@ -315,147 +182,16 @@ class ProductController extends Controller
 
     public function update(UpdateProductRequest $request, Product $product)
     {
-        DB::transaction(function () use ($request, $product) {
-            // Update product data
-            $data = [
-                'product_name' => $request->validated()['product_name'],
-                'description' => $request->validated()['product_desc'],
-                'health_benefit' => $request->validated()['health_benefit'],
-                'category_id' => $request->validated()['category'] ?? null,
-                'sub_category_id' => $request->validated()['subcategory'] ?? null,
-                'stock' => $request->validated()['product_stock'] ?? 0,
-                'minimum_stock' => $request->validated()['minimum_stock'] ?? 0,
-                'brand_id' => $request->validated()['product_brand'] ?? null,
-                'size_id' => $request->validated()['product_size'] ?? null,
-                'weight_id' => $request->validated()['product_weight'] ?? null,
-                'unit_id' => $request->validated()['product_unit'] ?? null,
-                'package_type_id' => $request->validated()['package_type'] ?? null,
-                'mrp' => $request->validated()['product_mrp'],
-                'retail' => $request->validated()['retail_price'] ?? 0,
-                'wholesale' => $request->validated()['wholesale_price'] ?? 0,
-                'special_price' => $request->validated()['special_price'] ?? 0,
-                'primary_price' => $request->validated()['primary_price'] ?? 'mrp',
-                'tax_schedule_id' => $request->validated()['tax_schedule'] ?? null,
-                'hsn_code' => $request->validated()['hsn_code'] ?? null,
-                'discount' => $request->validated()['product_discount'] ?? 0,
-                'discount_type' => $request->validated()['discount_type'] ?? null,
-                'package_weight' => $request->validated()['package_weight'] ?? null,
-            ];
+        app(\App\Services\Catalogue\ProductService::class)->save($request, $product);
 
-            Product::withoutEvents(function () use ($product, $data) {
-                $product->update($data);
-            });
-            app(\App\Services\Storefront\CatalogInvalidation::class)->changed();
-
-            // Handle product images
-            $existingImageIds = $request->input('existing_images', []);
-
-            // Delete removed images
-            $imagesToDelete = $product
-                ->images()
-                ->whereNotIn('image_id', $existingImageIds)
-                ->get();
-
-            foreach ($imagesToDelete as $img) {
-                Storage::disk('public')->delete($img->image_path);
-                $img->delete();
-            }
-
-            // Upload new images
-            if ($request->hasFile('product_images')) {
-                $files = is_array($request->file('product_images'))
-                    ? $request->file('product_images')
-                    : [$request->file('product_images')];
-
-                foreach ($files as $file) {
-                    $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
-                    $path = $file->storeAs('Products', $filename, 'public');
-
-                    if ($path === false) {
-                        Log::warning('Failed to store product image during update', [
-                            'product_id' => $product->product_id,
-                            'original_name' => $file->getClientOriginalName(),
-                        ]);
-
-                        continue;
-                    }
-
-                    $product->images()->create([
-                        'image_path' => $path,
-                        'is_primary' => 0,
-                    ]);
-                }
-            }
-
-            // Ensure at least one primary image
-            if ($product->images()->where('is_primary', 1)->count() === 0 && $product->images()->exists()) {
-                $firstImage = $product->images()->oldest()->first();
-                $firstImage->update(['is_primary' => 1]);
-            }
-
-            // Handle description images
-            $existingDescImageIds = $request->input('existing_images_desc', []);
-
-            $descImagesToDelete = $product
-                ->descriptionImages()
-                ->whereNotIn('id', $existingDescImageIds)
-                ->get();
-
-            foreach ($descImagesToDelete as $img) {
-                Storage::disk('public')->delete($img->image_name);
-                $img->delete();
-            }
-
-            if ($request->hasFile('desc_images')) {
-                $files = is_array($request->file('desc_images'))
-                    ? $request->file('desc_images')
-                    : [$request->file('desc_images')];
-
-                foreach ($files as $file) {
-                    $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
-                    $path = $file->storeAs('DescriptionImages', $filename, 'public');
-
-                    if ($path === false) {
-                        Log::warning('Failed to store description image during update', [
-                            'product_id' => $product->product_id,
-                            'original_name' => $file->getClientOriginalName(),
-                        ]);
-
-                        continue;
-                    }
-
-                    $product->descriptionImages()->create([
-                        'image_name' => $path,
-                    ]);
-                }
-            }
-        });
-
-        return redirect()->route('products.index')->with('message', 'Product updated successfully!');
+        return redirect()->route('products.index')->with('message', 'Product updated successfully.');
     }
 
     public function destroy(Product $product)
     {
-        $product->load(['images', 'descriptionImages']);
+        // Preserve orders, reservations, cart lines, media and inventory history.
+        DB::transaction(fn () => Product::whereKey($product->product_id)->lockForUpdate()->firstOrFail()->update(['status' => 0]));
 
-        if ($product->images->count()) {
-            foreach ($product->images as $img) {
-                Storage::disk('public')->delete($img->image_path);  // adjust column name if needed
-                $img->delete();
-            }
-        }
-
-        if ($product->descriptionImages->count()) {
-            foreach ($product->descriptionImages as $descImg) {
-                Storage::disk('public')->delete($descImg->image_name);  // adjust column name if needed
-                $descImg->delete();
-            }
-        }
-
-        if ($product->delete()) {
-            return response()->json(['status' => 'success']);
-        }
-
-        return response()->json(['status' => 'failed'], 500);
+        return response()->json(['status' => 'success', 'message' => 'Product deactivated.']);
     }
 }

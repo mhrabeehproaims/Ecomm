@@ -18,6 +18,7 @@ $db = Illuminate\Support\Facades\DB::class;
 if (! $db::table('products')->where('product_name', 'QA Fashion Shirt')->exists()) {
     $size = $db::table('sizes')->insertGetId(['size_name' => 'Medium', 'status' => 1, 'created_at' => now(), 'updated_at' => now()]);
     $admin = App\Models\User::firstOrCreate(['email' => 'fashion@example.test'], ['name' => 'Isolated fashion admin', 'password' => Illuminate\Support\Facades\Hash::make('IsolatedTestOnly123!')]);
+    $admin->forceFill(['manage_catalogue'=>true])->save();
     Illuminate\Support\Facades\Auth::guard('web')->login($admin);
     $pixel = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5WQAAAAASUVORK5CYII=');
     $request = Illuminate\Http\Request::create('/products/store', 'POST', [

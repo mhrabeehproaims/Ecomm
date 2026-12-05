@@ -59,7 +59,7 @@ export function BagLink({ compact = false }: { compact?: boolean }) {
   return <Link href="/cart" className="header-bag" aria-label={`Your shopping bag${state ? `, ${state.cartCount} items` : ''}`}><ShoppingBag size={21} strokeWidth={1.4} aria-hidden="true" />{!compact && <span className="bag-label">Bag</span>}{state && <span className="bag-count">{state.cartCount}</span>}</Link>;
 }
 
-export function WishlistToggle({ product, className = '' }: { product: { product_id: string; product_name: string; category?: string | null }; className?: string }) {
+export function WishlistToggle({ product, className = '' }: { product: { product_id: string; product_name: string; category?: string | null; public_id?: string | null }; className?: string }) {
   const { summary: state, status } = useContext(ShoppingContext);
   const saved = state?.wishlist.includes(shoppingKey(product)) ?? false;
   const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [needsLogin, setNeedsLogin] = useState(false);

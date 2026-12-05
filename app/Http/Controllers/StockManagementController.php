@@ -16,7 +16,7 @@ class StockManagementController extends Controller
      */
     public function index(Request $request)
     {
-        $query = Product::with(['category', 'subCategory', 'brand']);
+        $query = Product::with(['category', 'subCategory', 'brand', 'unit', 'variants.colour', 'variants.size']);
 
         // Optional Filters
         if ($request->filled('category')) {
@@ -67,55 +67,22 @@ class StockManagementController extends Controller
      */
     public function store(Request $request)
     {
-        // Validate request
-        $request->validate([
-            'product_id'   => 'required|exists:products,product_id',
-            'current_stock'     => 'required|integer',
-            'new_stock' => 'nullable|integer',
-            'stock_status' => 'required|string'
-        ]);
-
-        $quontinty = $request->stock_status == "in_stock" ? (float)$request->current_stock + (float)$request->new_stock : (float)$request->current_stock - (float)$request->new_stock;
-
-        if ($request->stock_status == "out_stock" && (float)$request->current_stock < (float)$request->new_stock) {
-            return response()->json([
-                'status' => 'failed',
-                'message' => 'Stock can not be lessthan 0',
-                'cur_stock' => $quontinty,
-            ]);
-        }
-
-        $stock = StockManagement::create(
-            [
-                'product_id'   => $request->product_id,
-                'quantity'     => $request->new_stock,
-                'stock_status' => $request->stock_status,
-                'notes'        => 'Stock Updated',
-            ],
-        );
-
-        if ($stock) {
-            Product::where(['product_id' => $request->product_id])->update(['stock' => $quontinty]);
-        }
-
-        return response()->json([
-            'status' => 'success',
-            'message' => 'Stock added successfully',
-            'cur_stock' => $quontinty,
-            'unit' => $request->hidden_unit
-        ]);
+        $data = $request->validate(['product_id'=>'required|integer|exists:products,product_id', 'variant_id'=>'nullable|integer|min:1',
+            'new_stock'=>'required|integer|min:1|max:2147483647', 'stock_status'=>'required|in:in_stock,out_stock', 'request_key'=>'required|uuid', 'reason'=>'required|string|min:5|max:1000']);
+        $product = Product::findOrFail($data['product_id']);
+        $variant = app(\App\Services\Catalogue\ProductVariantService::class)->resolve($product,$data['variant_id'] ?? null);
+        app(\App\Services\Catalogue\ProductInventoryService::class)->move($product->product_id,$variant?->variant_id,
+            ($data['stock_status']==='out_stock' ? -1 : 1)*$data['new_stock'], 'admin:'.$data['request_key'],$data['reason']);
+        return response()->json(['status'=>'success','message'=>'Stock adjusted.','cur_stock'=>$product->refresh()->stock,'unit'=>$product->unit?->unit_name]);
     }
 
-    /**
-     * Display the specified resource.
-     */
     public function show($product_id)
     {
         $product = Product::select(['product_id', 'product_name'])
             ->findOrFail($product_id);
 
         // Paginate stock entries for this product
-        $history = $product->stock()->orderBy('created_at', 'asc')->paginate(10);
+        $history = $product->stock()->with(['variant.colour','variant.size'])->orderBy('created_at', 'asc')->paginate(10);
 
         return view('Stock.stock-history', compact('product', 'history'));
     }

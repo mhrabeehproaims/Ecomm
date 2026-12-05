@@ -446,7 +446,7 @@ class StorefrontTransactionsTest extends TestCase
     {
         $this->bag();
         $secure = $this->place();
-        $this->actingAs(\App\Models\User::factory()->create(), 'web');
+        $this->actingAs(\App\Models\User::factory()->create()->forceFill(['manage_catalogue'=>true]), 'web');
         $this->get('/products')->assertOk();
         $this->get('/orders')->assertOk();
         $this->putJson('/update-order-status/'.$secure['order_id'], ['status' => 'confirmed'])->assertConflict();
@@ -481,7 +481,7 @@ class StorefrontTransactionsTest extends TestCase
         $order = $this->place('cod');
         $this->deliver($order['order_id']);
         $id = $this->postJson('/api/sales-return/save', $this->returnPayload($order['order_id']))->assertCreated()->json('return_id');
-        $this->actingAs(\App\Models\User::factory()->create(), 'web');
+        $this->actingAs(\App\Models\User::factory()->create()->forceFill(['manage_catalogue'=>true]), 'web');
         $this->putJson('/update-return-status/'.$id, ['status' => 'refunded'])->assertConflict();
         foreach (['accepted', 'picked_up', 'collected'] as $state) {
             $this->putJson('/update-return-status/'.$id, ['status' => $state])->assertOk();
@@ -605,7 +605,7 @@ class StorefrontTransactionsTest extends TestCase
             'broadcasting.connections.pusher.options.cluster' => 'ap2']);
         \Illuminate\Support\Facades\Broadcast::purge();
         require base_path('routes/channels.php');
-        $this->actingAs(\App\Models\User::factory()->create(), 'web');
+        $this->actingAs(\App\Models\User::factory()->create()->forceFill(['manage_catalogue'=>true]), 'web');
         $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-my-channel'])->assertOk()->assertJsonStructure(['auth']);
         $this->actingAs(Customer::disableCache()->find($this->customer), 'web');
         $this->postJson('/broadcasting/auth', ['socket_id' => '1234.5678', 'channel_name' => 'private-my-channel'])->assertForbidden();
@@ -616,7 +616,7 @@ class StorefrontTransactionsTest extends TestCase
     {
         $this->bag();
         $order = $this->place('cod');
-        $this->actingAs(\App\Models\User::factory()->create(), 'web');
+        $this->actingAs(\App\Models\User::factory()->create()->forceFill(['manage_catalogue'=>true]), 'web');
         $this->putJson('/update-order-status/'.$order['order_id'], ['status' => 'confirmed', 'approx_delivery_charge' => '0.01'])->assertUnprocessable();
         $this->putJson('/update-order-status/'.$order['order_id'], ['status' => 'confirmed'])->assertOk();
         $this->assertDatabaseHas('orders', ['order_id' => $order['order_id'], 'delivery_charge' => 0]);
@@ -643,7 +643,7 @@ class StorefrontTransactionsTest extends TestCase
     {
         $this->bag();
         $order = $this->place('cod');
-        $this->actingAs(\App\Models\User::factory()->create(), 'web');
+        $this->actingAs(\App\Models\User::factory()->create()->forceFill(['manage_catalogue'=>true]), 'web');
         $this->putJson('/update-order-status/'.$order['order_id'], ['status' => 'ontransist'])->assertOk();
         $this->assertDatabaseHas('orders', ['order_id' => $order['order_id'], 'status' => 'ontransist']);
         $this->assertDatabaseHas('order_status_logs', ['order_id' => $order['order_id'], 'status' => 'ontransit']);

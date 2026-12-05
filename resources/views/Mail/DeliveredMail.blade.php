@@ -402,7 +402,7 @@
                     <tbody>
                         @foreach ($cartItems as $item)
                             <tr>
-                                <td class="product-name">{{ $item->product->product_name }}</td>
+                                <td class="product-name">{{ $item->purchased_name }} <small>{{ $item->purchased_options }}</small></td>
                                 <td>{{ $item->quantity }}</td>
                                 <td>₹{{ number_format($item->price, 2) }}</td>
                             </tr>

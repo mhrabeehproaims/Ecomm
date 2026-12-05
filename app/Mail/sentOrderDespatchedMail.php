@@ -35,7 +35,7 @@ class sentOrderDespatchedMail extends Mailable
         $snapshot = $saved ? json_decode($saved->breakdown, true) : null;
         $this->name = $saved ? ($snapshot['customer_snapshot']['first_name'] ?? 'Customer') : $order->customer->first_name;
         $this->orderItems = $saved ? collect($snapshot['items'])->map(fn ($line) => (object) [
-            'product' => (object) ['product_name' => $line['name']], 'quantity' => $line['quantity'], 'price' => $line['unit_minor'] / 100,
+            'purchased_name'=>$line['name'], 'purchased_options'=>implode(' / ',array_filter([$line['size'] ?? null,$line['colour'] ?? null,$line['sku'] ?? null])), 'product' => (object) ['product_name' => $line['name']], 'quantity' => $line['quantity'], 'price' => $line['unit_minor'] / 100,
         ]) : $order->items;
         $this->del_date = $order->delivery_date ? date('d-M-Y', strtotime($order->delivery_date)) : null;
         $this->total_amount = $saved ? $snapshot['total_minor'] / 100 : $order->total_amount;

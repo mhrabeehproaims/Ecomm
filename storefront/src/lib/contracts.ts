@@ -2,8 +2,19 @@ import { z } from 'zod';
 
 const amount = z.union([z.number(), z.string()]).nullable().optional();
 const text = z.string().nullable().optional();
+export const variantSchema = z.object({
+  variant_id: z.number().int().positive(), sku: z.string(), colour_id: z.number().nullable(), size_id: z.number().nullable(),
+  colour: text, hex: text, swatch_image: text, size: text, available: z.boolean(), stock: z.number().int().nonnegative(), price: z.coerce.number().nonnegative(), mrp: z.coerce.number().nonnegative(),
+});
+export type ProductVariant = z.infer<typeof variantSchema>;
 export const productSchema = z.object({
   product_id: z.string().min(1), product_name: z.string().min(1),
+  public_id: text, style_code: text, slug: text, variant_inventory: z.boolean().optional(), effective_price: amount,
+  variants: z.array(variantSchema).optional(), product_highlights: text, care_instructions: text, material_composition: text, country_of_origin: text,
+  specifications: z.record(z.string(), z.string().nullable()).optional(),
+  gallery: z.array(z.object({ id: z.number(), path: z.string(), colour_id: z.number().nullable(), alt: z.string().nullable(), primary: z.boolean(), order: z.number() })).optional(),
+  size_chart: z.object({ name: z.string(), unit: z.enum(['cm','inches']), definitions: z.array(z.string()), measurements: z.array(z.object({ size_id: z.number(), size: text, values: z.record(z.string(), z.union([z.string(),z.number()]).nullable()) })), instructions: text }).nullable().optional(),
+  seo: z.object({ title: text, description: text, canonical: text }).optional(),
   description: text, health_benefit: text, category: text, category_id: text,
   sub_category: text, brand: text, brand_id: z.union([z.string(), z.number()]).nullable().optional(),
   stock: amount, size: text, weight: z.union([z.string(), z.number()]).nullable().optional(), unit: text, package_type: text,

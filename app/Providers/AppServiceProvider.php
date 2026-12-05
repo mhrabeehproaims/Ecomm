@@ -26,6 +26,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        \Illuminate\Support\Facades\Gate::define('manage-catalogue', fn ($user) => $user instanceof \App\Models\User && $user->manage_catalogue === true);
+        foreach ([\App\Models\Category::class, \App\Models\SubCategory::class, \App\Models\Brand::class, \App\Models\Size::class] as $master) {
+            $master::deleting(function ($record) {
+                if ($record->products()->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['master' => 'This master is used by products. Deactivate it instead.']);
+            });
+        }
+        Product::deleting(function ($product) {
+            if ($product->orderItems()->exists() || $product->variants()->exists() || $product->stock()->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['product' => 'Preserve inventory and transaction history by deactivating this product.']);
+        });
         \Illuminate\Support\Facades\RateLimiter::for('customer-auth', fn ($request) => [
             \Illuminate\Cache\RateLimiting\Limit::perMinute(10)->by(hash('sha256', $request->ip().'|'.json_encode($request->input('mobile') ?? $request->input('phone')))),
             \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by($request->ip()),
@@ -39,7 +48,8 @@ class AppServiceProvider extends ServiceProvider
         foreach ([Product::class, \App\Models\ProductImage::class, \App\Models\ProductDescriptionImage::class,
             \App\Models\Category::class, \App\Models\SubCategory::class, \App\Models\Brand::class,
             \App\Models\FeaturedProduct::class, \App\Models\OfferZone::class, \App\Models\Size::class,
-            \App\Models\Unit::class, \App\Models\weight::class, \App\Models\PackagingType::class] as $model) {
+            \App\Models\Unit::class, \App\Models\weight::class, \App\Models\PackagingType::class,
+            \App\Models\ProductVariant::class, \App\Models\ClothingMaster::class, \App\Models\Colour::class, \App\Models\SizeChart::class] as $model) {
             $model::observe(\App\Observers\CatalogChangeObserver::class);
         }
     }

@@ -50,22 +50,30 @@ Route::middleware('AuthMiddleware')->group(function () {
     Route::resource('brands', BrandController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('units', UnitController::class)->only(['index', 'store', 'update', 'destroy']);
     Route::resource('packages', PackagingTypeController::class)->only(['index', 'store', 'update', 'destroy']);
-    Route::resource('sizes', SizeController::class)->only(['index', 'store', 'update', 'destroy']);
+    Route::resource('sizes', SizeController::class)->middleware('can:manage-catalogue')->only(['index', 'store', 'update', 'destroy']);
     Route::resource('tax-master', TaxController::class)->only(['index', 'store', 'edit', 'update', 'destroy']);
     Route::get('get-subcategories/{categoryId}', [ProductController::class, 'getSubcategories']);
     Route::get('get-offer-products', [ProductController::class, 'getOfferProducts']);
     Route::get('get-productBy-subcategories/{subCatId}', [ProductController::class, 'getproductsBySubcategories']);
     Route::resource('weight', WeightController::class);
 
+    Route::middleware('can:manage-catalogue')->group(function () {
     Route::get('products', [ProductController::class, 'index'])->name('products.index');
     Route::get('products_create', [ProductController::class, 'create'])->name('products.create');
     Route::post('products/store', [ProductController::class, 'store'])->name('products.store');
-    Route::get('products/{product}/updateStatus', [ProductController::class, 'updateStatus'])->name('products.update.status');
+    Route::patch('products/{product}/updateStatus', [ProductController::class, 'updateStatus'])->name('products.update.status');
     Route::get('products/show/{product}', [ProductController::class, 'show'])->name('products.show');
     Route::get('products-edit-{product}', [ProductController::class, 'edit'])->name('products.edit');
     Route::put('products/update/{product}', [ProductController::class, 'update'])->name('products.update');
     Route::delete('products/{product}', [ProductController::class, 'destroy'])->name('products.delete');
     Route::resource('stocks', StockManagementController::class);
+    Route::post('products/{product}/variants/{variant}/adjust', [\App\Http\Controllers\VariantInventoryController::class, 'store'])->name('variants.adjust');
+    Route::get('clothing-masters/{kind}', [\App\Http\Controllers\ClothingMasterController::class, 'index'])->name('clothing-masters.index');
+    Route::get('clothing-masters/{kind}/{record}/edit', [\App\Http\Controllers\ClothingMasterController::class, 'edit'])->name('clothing-masters.edit');
+    Route::post('clothing-masters/{kind}', [\App\Http\Controllers\ClothingMasterController::class, 'store'])->name('clothing-masters.store');
+    Route::put('clothing-masters/{kind}/{record}', [\App\Http\Controllers\ClothingMasterController::class, 'update'])->name('clothing-masters.update');
+    Route::delete('clothing-masters/{kind}/{record}', [\App\Http\Controllers\ClothingMasterController::class, 'destroy'])->name('clothing-masters.destroy');
+    });
 
     Route::resource('customers', Customers::class);
     Route::get('/customers/purchase-history/{id}', [Customers::class, 'purchase_history'])->name('customers.purchaseHistory');

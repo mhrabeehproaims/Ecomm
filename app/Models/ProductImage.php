@@ -9,7 +9,7 @@ class ProductImage extends Model
 {
     // use Cachable;
     protected $primaryKey = 'image_id';
-    protected $fillable = ['product_id', 'image_path', 'is_primary'];
+    protected $fillable = ['product_id', 'image_path', 'is_primary', 'colour_id', 'display_order', 'alt_text'];
     protected $appends = ['image_url'];
 
     public function getImageUrlAttribute()

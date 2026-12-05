@@ -552,11 +552,11 @@
                         <div class="items-container">
                             @forelse ($order_details?->items as $item)
                                 <div class="item-card">
-                                    <div class="item-header">{{ ucwords($item->product?->product_name) }}</div>
+                                    <div class="item-header">{{ ucwords($item->purchased_name) }} <small>{{ $item->purchased_options }}</small></div>
                                     <div class="product-info mb-2">
                                         @if($item->product?->primaryImage)
                                             <img src="{{ $item->product?->primaryImage?->image_path ? asset('storage/' . $item->product->primaryImage->image_path) : asset('images/placeholder.png') }}"
-                                                alt="{{ $item->product?->product_name }}" class="product-image">
+                                                alt="{{ $item->purchased_name }} <small>{{ $item->purchased_options }}</small>" class="product-image">
                                         @endif
                                     </div>
                                     <div class="item-details">

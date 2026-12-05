@@ -66,7 +66,7 @@
                                                 <td class="text-center align-middle">
                                                     {{ $stock->formatted_status ?? '' }}</td>
                                                 <td class="text-center align-middle">{{ $totalQuantity }}</td>
-                                                <td class="text-center align-middle">{{ $stock->notes ?? '' }}
+                                                <td class="text-center align-middle">{{ $stock->variant?->sku }} · {{ $stock->variant?->colour?->name }} / {{ $stock->variant?->size?->size_name }} · {{ $stock->notes ?? '' }}
                                                 </td>
                                             </tr>
                                         @empty

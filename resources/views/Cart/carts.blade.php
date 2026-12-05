@@ -63,7 +63,7 @@
                                     @else
                                         <span class="text-muted font-size-12">No image</span>
                                     @endif
-                                    <div><span class="fw-medium">{{ $cart->product?->product_name ?? 'Product unavailable' }}</span>@if ($cart->product?->size?->size_name)<div class="text-muted font-size-12">Size: {{ $cart->product->size->size_name }}</div>@endif</div>
+                                    <div>@if($cart->variant)<div class="text-muted">{{ $cart->variant->sku }} · {{ $cart->variant->size?->size_name }} / {{ $cart->variant->colour?->name }}</div>@endif<span class="fw-medium">{{ $cart->product?->product_name ?? 'Product unavailable' }}</span>@if ($cart->product?->size?->size_name)<div class="text-muted font-size-12">Size: {{ $cart->product->size->size_name }}</div>@endif</div>
                                 </div></td>
                                 <td>{{ $cart->customer ? trim($cart->customer->first_name.' '.$cart->customer->last_name) : 'Guest / customer unavailable' }}</td>
                                 <td class="text-nowrap">{{ $cart->customer?->phone ?: '—' }}@if ($cart->customer?->email)<div class="text-muted font-size-12">{{ $cart->customer->email }}</div>@endif</td>

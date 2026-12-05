@@ -19,6 +19,7 @@ class AdminTableSeeder extends Seeder
         if (User::where('email', $email)->exists()) {
             return;
         }
-        User::create(['name' => 'Admin', 'email' => $email, 'password' => Hash::make($password)]);
+        $admin = User::create(['name' => 'Admin', 'email' => $email, 'password' => Hash::make($password)]);
+        $admin->forceFill(['manage_catalogue' => true])->save();
     }
 }

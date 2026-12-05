@@ -44,11 +44,11 @@ export function SecureCheckout({ customer, items, enabled }: { customer: Custome
     {error && <p className="form-error" role="alert">{error}</p>}
     <p className="form-help">An online order reserves items for 15 minutes. A successful payment must be verified before the order is confirmed. <Link href="/orders" className="text-link">Check your orders</Link> before retrying an interrupted submission.</p>
   </section><aside className="customer-panel order-summary"><h2>Review your order</h2>
-    {quote ? <div className="verified-quote"><p className="form-success" role="status">Your final quote is ready.</p>{quote.items.map((item, i) => <div className="quote-item" key={`${item.name}-${i}`}><strong>{item.name}</strong><p>{item.quantity} × {minor(item.unit_minor)} <span>{minor(item.total_minor)}</span></p>{item.discount_minor > 0 && <p>Item discount {minor(item.discount_minor)}</p>}</div>)}<dl>
+    {quote ? <div className="verified-quote"><p className="form-success" role="status">Your final quote is ready.</p>{quote.items.map((item, i) => <div className="quote-item" key={`${item.name}-${i}`}><strong>{item.name}</strong><p>{[item.size,item.colour,item.sku].filter(Boolean).join(' / ')}</p><p>{item.quantity} × {minor(item.unit_minor)} <span>{minor(item.total_minor)}</span></p>{item.discount_minor > 0 && <p>Item discount {minor(item.discount_minor)}</p>}</div>)}<dl>
       <div><dt>Products</dt><dd>{minor(quote.subtotal_minor)}</dd></div><div><dt>Coupon discount</dt><dd>−{minor(quote.discount_minor)}</dd></div>
       <div><dt>Delivery</dt><dd>{minor(quote.shipping_minor)}</dd></div><div><dt>Included tax</dt><dd>{minor(quote.tax_minor)}</dd></div>
       <div className="quote-payable"><dt>Total payable</dt><dd>{minor(quote.total_minor)}</dd></div></dl><p className="form-help">Prices include tax. Valid until {quote.expires_at ? new Date(quote.expires_at).toLocaleTimeString() : 'the quoted expiry'}. Changes to your bag, address or prices require a new quote.</p></div>
-      : <><p>Review a final quote for your chosen address before placing an order.</p>{items.map(item => <p key={item.id}>{item.quantity} × {item.name}</p>)}</>}
+      : <><p>Review a final quote for your chosen address before placing an order.</p>{items.map(item => <p key={item.id}>{item.quantity} × {item.name} · {[item.size,item.colour,item.sku].filter(Boolean).join(' / ')}</p>)}</>}
     <button form="secure-checkout-form" type="submit" className="button button-primary" disabled={!enabled || busy || !quote || !items.length}>{busy ? 'Submitting once…' : 'Place isolated test order'}</button>
   </aside></div>;
 }

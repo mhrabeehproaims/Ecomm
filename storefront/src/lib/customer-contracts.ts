@@ -22,7 +22,7 @@ export const quoteSchema = z.object({
   quote_id: z.uuid().optional(), expires_at: z.string().optional(), currency: z.literal('INR'),
   subtotal_minor: z.number().int().nonnegative(), discount_minor: z.number().int().nonnegative(), tax_minor: z.number().int().nonnegative(),
   shipping_minor: z.number().int().nonnegative(), total_minor: z.number().int().nonnegative(), tax_inclusive: z.literal(true),
-  items: z.array(z.object({ name: z.string(), quantity: z.number().int().positive(), unit_minor: z.number().int().nonnegative(),
+  items: z.array(z.object({ variant_id: z.number().nullable().optional(), sku: optionalText, size: optionalText, colour: optionalText, style_code: optionalText, name: z.string(), quantity: z.number().int().positive(), unit_minor: z.number().int().nonnegative(),
     line_minor: z.number().int().nonnegative(), discount_minor: z.number().int().nonnegative(), total_minor: z.number().int().nonnegative(), tax_minor: z.number().int().nonnegative() })),
 });
 export type CheckoutQuote = z.infer<typeof quoteSchema>;
@@ -33,8 +33,8 @@ export const returnEligibilitySchema = z.object({ order_id: id, delivered_at: z.
 export type ReturnEligibility = z.infer<typeof returnEligibilitySchema>;
 export const trackingSchema = z.object({ order_status: z.string(), tracking_number: z.string().nullable(), carrier_integration: z.null(), tracking_url: z.null(), events: z.array(z.object({ status: z.string(), changed_at: z.string() })) });
 export type OrderTracking = z.infer<typeof trackingSchema>;
-export const orderItemSchema = z.object({ order_item_id: id, product_id: productId, product_name: z.string(), quantity: z.coerce.number().int().positive(), price: z.coerce.number().nonnegative(), total: z.coerce.number().nonnegative(), is_returned: z.boolean(), return_status: optionalText, primary_image: optionalText });
+export const orderItemSchema = z.object({ order_item_id: id, product_id: productId, product_name: z.string(), variant_id: z.number().nullable().optional(), sku: optionalText, size: optionalText, colour: optionalText, style_code: optionalText, quantity: z.coerce.number().int().positive(), price: z.coerce.number().nonnegative(), total: z.coerce.number().nonnegative(), is_returned: z.boolean(), return_status: optionalText, primary_image: optionalText });
 export const orderSchema = z.object({ order_id: id, total_amount: z.coerce.number().nonnegative(), discount: z.coerce.number().nonnegative(), total_tax_amount: z.coerce.number().nullable(), status: z.string(), payment_method: optionalText, payment_status: optionalText, paid_at: optionalText, invoice: z.string().default(''), items: z.array(orderItemSchema),
   checkout_state: z.string().nullable().optional(), reservation_expires_at: z.string().nullable().optional(), quote: quoteSchema.nullable().optional(), address_snapshot: addressSchema.omit({ is_default: true }).nullable().optional() });
 export type Order = z.infer<typeof orderSchema>;
-export type CartItem = { id: number; productId: string; name: string; quantity: number; stock: number; price: number | null; image: string | null };
+export type CartItem = { id: number; productId: string; publicId?: string | null; variantId?: number | null; sku?: string | null; size?: string | null; colour?: string | null; name: string; quantity: number; stock: number; price: number | null; image: string | null };

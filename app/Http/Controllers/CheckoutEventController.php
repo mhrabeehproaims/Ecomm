@@ -12,7 +12,7 @@ class CheckoutEventController extends Controller
     public function index(Request $request)
     {
         $filters = $this->cartFilters($request);
-        $cart_products = Cart::with(['customer', 'product.primaryImage', 'product.size'])
+        $cart_products = Cart::with(['customer', 'product.primaryImage', 'product.size', 'variant.colour', 'variant.size'])
             ->when($filters['customer'] ?? null, fn ($query, $customer) => $query->where('user_id', $customer))
             ->when($filters['product'] ?? null, fn ($query, $product) => $query->where('product_id', $product))
             ->orderByDesc('updated_at')->orderByDesc('cart_id')->paginate(25)->withQueryString();

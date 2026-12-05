@@ -45,7 +45,7 @@ class OrderDeliveredMail extends Mailable
             $snapshot = json_decode($saved->breakdown, true);
             $this->name = trim(($snapshot['customer_snapshot']['first_name'] ?? 'Customer').' '.($snapshot['customer_snapshot']['last_name'] ?? ''));
             $this->delivery_address = (object) json_decode($saved->address_snapshot, true);
-            $this->cartItems = collect($snapshot['items'])->map(fn ($line) => (object) ['product' => (object) ['product_name' => $line['name']], 'quantity' => $line['quantity'], 'price' => $line['unit_minor'] / 100]);
+            $this->cartItems = collect($snapshot['items'])->map(fn ($line) => (object) ['purchased_name'=>$line['name'], 'purchased_options'=>implode(' / ',array_filter([$line['size'] ?? null,$line['colour'] ?? null,$line['sku'] ?? null])), 'product' => (object) ['product_name' => $line['name']], 'quantity' => $line['quantity'], 'price' => $line['unit_minor'] / 100]);
             $this->total_amount = $snapshot['total_minor'] / 100;
             $this->delivery_charge = $snapshot['shipping_minor'] / 100;
             $this->discount = $snapshot['discount_minor'] / 100;

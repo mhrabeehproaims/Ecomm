@@ -9,6 +9,8 @@ export function numberOrNull(value: unknown): number | null {
 }
 
 export function productPrice(product: Product): number | null {
+  const effective = numberOrNull(product.effective_price);
+  if (effective !== null) return effective;
   const offer = numberOrNull(product.offer_price);
   if (offer !== null) return offer;
   const field = product.primary_price;
@@ -30,8 +32,8 @@ export function plainText(value?: string | null): string {
 export function slug(value: string): string {
   return value.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'product';
 }
-export function productHref(product: Pick<Product, 'product_name' | 'product_id'>): string {
-  return `/products/${slug(product.product_name)}?${new URLSearchParams({ id: product.product_id })}`;
+export function productHref(product: Pick<Product, 'product_name' | 'product_id' | 'slug'>): string {
+  return `/products/${product.slug || slug(product.product_name)}?${new URLSearchParams({ id: product.product_id })}`;
 }
 export function catalogHref(params: Record<string, string> = {}): string {
   const query = new URLSearchParams(Object.entries(params).filter(([, value]) => value));
@@ -40,10 +42,10 @@ export function catalogHref(params: Record<string, string> = {}): string {
 
 // Encryption is randomized. Match public recommendation records to the active list
 // by category/name, and omit ambiguous matches. Always return the active resource ID.
-export function activeRecommendations(records: { product_name: string; category?: string | null }[], active: Product[]): Product[] {
+export function activeRecommendations(records: { product_name: string; category?: string | null; public_id?: string | null }[], active: Product[]): Product[] {
   const seen = new Set<string>();
   return records.flatMap(record => {
-    const matches = active.filter(p => p.product_name === record.product_name && (!record.category || p.category === record.category));
+    const matches = active.filter(p => record.public_id ? p.public_id === record.public_id : p.product_name === record.product_name && (!record.category || p.category === record.category));
     if (matches.length !== 1) return [];
     const key = `${matches[0].category}\u0000${matches[0].product_name}`;
     if (seen.has(key)) return [];
@@ -52,16 +54,16 @@ export function activeRecommendations(records: { product_name: string; category?
   });
 }
 
-export function filterProducts(products: Product[], filters: { brand?: string; subcategory?: string; size?: string; stock?: string; min?: string; max?: string; sort?: string; collection?: string }): Product[] {
+export function filterProducts(products: Product[], filters: { brand?: string; subcategory?: string; size?: string; colour?: string; fabric?: string; fit?: string; stock?: string; min?: string; max?: string; sort?: string; collection?: string }): Product[] {
   const max = numberOrNull(filters.max), min = numberOrNull(filters.min);
   const result = products.filter(product => {
     const price = productPrice(product);
     return (!filters.brand || product.brand === filters.brand)
       && (!filters.subcategory || product.sub_category === filters.subcategory)
-      && (!filters.size || product.size === filters.size)
-      && (filters.stock !== 'in' || (numberOrNull(product.stock) ?? 0) > 0)
-      && (max === null || (price !== null && price <= max))
-      && (min === null || (price !== null && price >= min))
+      && (!filters.fabric || product.specifications?.fabric === filters.fabric)
+      && (!filters.fit || product.specifications?.fitType === filters.fit)
+      && (product.variant_inventory ? (product.variants || []).some(v => (!filters.size || v.size === filters.size) && (!filters.colour || v.colour === filters.colour) && (filters.stock !== 'in' || v.available) && (max === null || v.price <= max) && (min === null || v.price >= min))
+        : (!filters.size || product.size === filters.size) && !filters.colour && (filters.stock !== 'in' || (numberOrNull(product.stock) ?? 0) > 0) && (max === null || (price !== null && price <= max)) && (min === null || (price !== null && price >= min)))
       && (filters.collection !== 'offers' || hasOffer(product));
   });
   if (filters.sort === 'price-asc' || filters.sort === 'price-desc') {

@@ -226,6 +226,13 @@
                         </li>
 
                         <li class="menu-title" key="t-apps">Store management</li>
+                        @can('manage-catalogue')
+                        <li><a href="javascript:void(0);" class="has-arrow waves-effect"><i class="bx bx-closet"></i><span>Clothing Masters</span></a><ul class="sub-menu" aria-expanded="false">
+                        @foreach(array_merge(\App\Models\ClothingMaster::KINDS,['sizes'=>'Sizes','size-charts'=>'Size Charts','category-profiles'=>'Category Fields']) as $kind=>$label)
+                        <li><a href="{{ route('clothing-masters.index',$kind) }}">{{ $label }}</a></li>
+                        @endforeach
+                        </ul></li>
+                        @endcan
 
                         <li>
                             <a href="javascript: void(0);" class="has-arrow waves-effect">

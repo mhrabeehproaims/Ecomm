@@ -56,15 +56,11 @@ final class CheckoutService
                 'coupon_discount' => $fresh['coupon']['value'] ?? null, 'coupon_discount_type' => $fresh['coupon']['type'] ?? null,
                 'created_at' => $now, 'updated_at' => $now], 'order_id');
             foreach ($fresh['items'] as $line) {
-                // Conditional decrement remains safe even on drivers without row locks.
-                $changed = DB::table('products')->where('product_id', $line['product_id'])->where('status', 1)->where('stock', '>=', $line['quantity'])
-                    ->decrement('stock', $line['quantity'], ['updated_at' => $now]);
-                if ($changed !== 1) {
-                    throw ValidationException::withMessages(['stock' => 'Stock changed. Please review a new quote.']);
-                }
+                app(\App\Services\Catalogue\ProductInventoryService::class)->move($line['product_id'], $line['variant_id'] ?? null, -$line['quantity'],
+                    'reserve:'.$orderId.':'.($line['variant_id'] ?? 'p'.$line['product_id']), 'Reserved for storefront order #'.$orderId);
                 $local = $fresh['address']['state'] === config('storefront.origin_state');
                 $cgst = $local && $line['tax_basis_points'] > 0 ? Money::ratio($line['tax_minor'], $line['cgst_basis_points'], $line['tax_basis_points']) : 0;
-                DB::table('order_items')->insert(['order_id' => $orderId, 'product_id' => $line['product_id'], 'quantity' => $line['quantity'],
+                DB::table('order_items')->insert(['order_id' => $orderId, 'product_id' => $line['product_id'], 'variant_id' => $line['variant_id'] ?? null, 'variant_snapshot' => json_encode(collect($line)->except(['cart','return_policy'])->all()), 'quantity' => $line['quantity'],
                     'actual_price' => Money::decimal($line['actual_minor']), 'price' => Money::decimal(Money::ratio($line['total_minor'], 1, $line['quantity'])),
                     'discountPerUnit' => Money::decimal(Money::ratio($line['discount_minor'], 1, $line['quantity'])),
                     'total' => Money::decimal($line['total_minor']), 'tax_percent' => Money::decimal($line['tax_basis_points']),
@@ -73,7 +69,7 @@ final class CheckoutService
                     'amount_wo_tax' => Money::decimal($line['base_minor']), 'cgst_amount' => Money::decimal($cgst),
                     'sgst_amount' => Money::decimal($local ? $line['tax_minor'] - $cgst : 0), 'igst_amount' => Money::decimal($local ? 0 : $line['tax_minor']),
                     'offer_applied' => $line['unit_minor'] < $line['actual_minor'], 'created_at' => $now, 'updated_at' => $now]);
-                $this->stockLog($orderId, $line['product_id'], $line['quantity'], 'out_stock', 'Reserved');
+                Outbox::record('stock:'.$orderId.':'.($line['variant_id'] ?? 'p'.$line['product_id']).':reserved', 'stock.changed', ['product_id' => $line['product_id']]);
             }
             DB::table('storefront_checkouts')->insert(['order_id' => $orderId, 'customer_id' => $customer, 'quote_id' => $quoteId,
                 'idempotency_key' => $key, 'state' => 'reserved', 'expires_at' => now()->addMinutes(config('storefront.reservation_minutes')),
@@ -123,7 +119,7 @@ final class CheckoutService
         }
         foreach ($data['items'] as $line) {
             foreach ($line['cart'] as $entry) {
-                $cart = DB::table('carts')->where('cart_id', $entry['id'])->where('user_id', $checkout->customer_id)->where('product_id', $line['product_id'])->lockForUpdate()->first();
+                $cart = DB::table('carts')->where('cart_id', $entry['id'])->where('user_id', $checkout->customer_id)->where('product_id', $line['product_id'])->where('variant_id', $line['variant_id'] ?? null)->lockForUpdate()->first();
                 if (! $cart) {
                     continue;
                 }
@@ -154,8 +150,9 @@ final class CheckoutService
             }
             $data = json_decode($checkout->breakdown, true);
             foreach ($data['items'] as $line) {
-                DB::table('products')->where('product_id', $line['product_id'])->increment('stock', $line['quantity'], ['updated_at' => now()]);
-                $this->stockLog($orderId, $line['product_id'], $line['quantity'], 'in_stock', 'Reservation released');
+                app(\App\Services\Catalogue\ProductInventoryService::class)->move($line['product_id'], $line['variant_id'] ?? null, $line['quantity'],
+                    'release:'.$orderId.':'.($line['variant_id'] ?? 'p'.$line['product_id']), 'Reservation released for order #'.$orderId);
+                Outbox::record('stock:'.$orderId.':'.($line['variant_id'] ?? 'p'.$line['product_id']).':released', 'stock.changed', ['product_id'=>$line['product_id']]);
             }
             DB::table('storefront_checkouts')->where('order_id', $orderId)->update(['state' => 'released', 'released_at' => now(), 'updated_at' => now()]);
             DB::table('orders')->where('order_id', $orderId)->update(['status' => 'rejected', 'payment_status' => $expired ? 'expired' : 'cancelled', 'updated_at' => now()]);

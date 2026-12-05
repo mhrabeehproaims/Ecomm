@@ -49,8 +49,9 @@ class SizeController extends Controller
     public function destroy(string $id)
     {
         $size = Size::findOrFail($id);
-        if ($size->products()->exists()) {
-            return response()->json(['status' => 'Failed! This unit is already used']);
+        if ($size->products()->exists() || $size->variants()->exists()) {
+            $size->update(['status'=>0]);
+            return response()->json(['status' => 'success', 'message'=>'Referenced size deactivated.']);
         }
         $size->delete();
         return response()->json(['status' => 'success']);

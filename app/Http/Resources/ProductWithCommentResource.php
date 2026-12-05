@@ -14,7 +14,7 @@ class ProductWithCommentResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return [
+        return array_merge([
             'product_id' => encrypt($this->product_id),
             'product_name' => $this->product_name,
             'description' => $this->description,
@@ -57,6 +57,6 @@ class ProductWithCommentResource extends JsonResource
 
             'offer_price' => $this->offer_price ?? null,
 
-        ];
+        ], app(\App\Services\Catalogue\PublicCatalogueData::class)->for($this->resource));
     }
 }

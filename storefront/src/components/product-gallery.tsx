@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import { Media } from './media';
 
-export function ProductGallery({ images, name }: { images: string[]; name: string }) {
+export function ProductGallery({ images, name, altTexts = [] }: { images: string[]; name: string; altTexts?: string[] }) {
   const [selected, setSelected] = useState(0);
   const [expanded, setExpanded] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
@@ -27,7 +27,7 @@ export function ProductGallery({ images, name }: { images: string[]; name: strin
       document.body.style.overflow = previousOverflow;
     };
   }, [expanded]);
-  const imageAlt = `${name}${images.length > 1 ? `, view ${index + 1} of ${images.length}` : ''}`;
+  const imageAlt = altTexts[index] || `${name}${images.length > 1 ? `, view ${index + 1} of ${images.length}` : ''}`;
   return <section className="product-gallery" aria-label={`${name} images`}>
     <div className="gallery-main" onPointerDown={event => { swipe.current = { x: event.clientX, y: event.clientY }; swiped.current = false; }} onPointerCancel={() => { swipe.current = null; }} onPointerUp={event => { const start = swipe.current; swipe.current = null; if (!start) return; const dx = event.clientX - start.x, dy = event.clientY - start.y; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) { swiped.current = true; move(dx < 0 ? 1 : -1); } }}>
       {images.length ? <button type="button" className="gallery-enlarge" aria-label={`Enlarge ${name} image`} aria-haspopup="dialog" aria-controls={viewerId} onClick={() => { if (!swiped.current) setExpanded(true); swiped.current = false; }}>

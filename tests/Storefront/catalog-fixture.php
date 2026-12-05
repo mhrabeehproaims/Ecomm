@@ -16,6 +16,7 @@ if (config('database.default') !== 'sqlite' || config('database.connections.sqli
 config(['filesystems.disks.public.root' => $test['directory'].'/public', 'storefront.test_checkout' => false, 'storefront.cod_enabled' => false]);
 $action = $argv[1] ?? 'inspect';
 $admin = App\Models\User::firstOrCreate(['email' => 'catalog@example.test'], ['name' => 'Isolated catalog admin', 'password' => Illuminate\Support\Facades\Hash::make('IsolatedTestOnly123!')]);
+$admin->forceFill(['manage_catalogue'=>true])->save();
 Illuminate\Support\Facades\Auth::guard('web')->login($admin);
 $category = App\Models\Category::latest('categ_id')->first();
 $product = App\Models\Product::latest('product_id')->first();
@@ -39,10 +40,12 @@ if ($action === 'prepare' || $action === 'category') {
     if ($action === 'create') {
         $files['product_images'] = [Illuminate\Http\UploadedFile::fake()->createWithContent('catalog.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a5WQAAAAASUVORK5CYII='))];
     } elseif ($action === 'update') {
+        unset($data['product_stock']);
+        foreach ($product->variants as $variant) app(\App\Services\Catalogue\ProductInventoryService::class)->move($product->product_id,$variant->variant_id,-$variant->stock,'catalog-test-zero:'.$variant->variant_id,'Isolated catalogue availability test');
         $data['existing_images'] = $product->images->pluck('image_id')->all();
     }
 } elseif ($action === 'toggle') {
-    $method = 'GET';
+    $method = 'PATCH';
     $path = '/products/'.$product->product_id.'/updateStatus';
 } elseif ($action === 'feature') {
     $method = 'POST';

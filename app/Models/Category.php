@@ -11,7 +11,8 @@ class Category extends Model
     // use Cachable;
 
     protected $primaryKey = 'categ_id';
-    protected $fillable = ['categ_name', 'categ_desc', 'return_days', 'status', 'image'];
+    protected $casts = ['clothing_fields' => 'array'];
+    protected $fillable = ['categ_name', 'categ_desc', 'return_days', 'status', 'image', 'clothing_fields'];
 
     public function getStatustextAttribute()
     {

@@ -14,7 +14,7 @@ class ProductDetailsResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        return [
+        return array_merge([
             'product_id' => $this->product_id,
             'product_name' => $this->product_name,
             'description' => $this->description,
@@ -46,6 +46,6 @@ class ProductDetailsResource extends JsonResource
             'images'        => $this->images->pluck('image_path')->toArray(),
             'Description_images' => $this->descriptionImages->pluck('image_name')->toArray(),
             'image_path' => $this->images ? url('storage') : '',
-        ];
+        ], app(\App\Services\Catalogue\PublicCatalogueData::class)->for($this->resource));
     }
 }

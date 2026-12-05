@@ -137,18 +137,16 @@ export async function POST(request: NextRequest, context: Context) {
       return json({ message: result.message });
     }
     if (action === 'cart-add') {
-      const data = z.object({ product_id: productId, quantity }).parse(input);
+      const data = z.object({ product_id: productId, quantity, variant_id: id.optional() }).parse(input);
       const [detail, catalog, cart] = await Promise.all([getProduct(data.product_id), getProducts('', '', true), customerCart(token)]);
       if (!detail.ok || !catalog.ok) throw new CustomerError(503, 'Product availability could not be checked.');
       const p = detail.data[0];
       if (!p || !activeRecommendations([p], catalog.data.data).length) throw new CustomerError(404, 'This product is not available.');
-      let existing = 0;
-      for (const line of cart.filter(item => item.name === p.product_name)) {
-        const check = await getProduct(line.productId);
-        if (!check.ok || !check.data[0]) throw new CustomerError(503, 'Your bag could not be checked.');
-        if (check.data[0].category === p.category) existing += line.quantity;
-      }
-      if (existing + data.quantity > Number(p.stock) || existing + data.quantity > 99) throw new CustomerError(422, 'The requested quantity is not available.');
+      if (p.variant_inventory && !data.variant_id && (p.variants?.length || 0) !== 1) throw new CustomerError(422,'Choose a colour and size.');
+      const variant = data.variant_id ? p.variants?.find(v => v.variant_id === data.variant_id) : p.variants?.length === 1 ? p.variants[0] : null;
+      if (data.variant_id && !variant) throw new CustomerError(422,'This variant is unavailable.');
+      const existing = cart.filter(line => variant ? line.variantId === variant.variant_id : p.public_id ? line.publicId === p.public_id : line.productId === p.product_id).reduce((sum,line)=>sum+line.quantity,0);
+      if (existing + data.quantity > (variant ? variant.stock : Number(p.stock)) || existing + data.quantity > 99 || (variant && !variant.available)) throw new CustomerError(422,'The requested quantity is not available.');
       await customerRequest('cart', token, 'POST', data);
       return json({ message: 'Added to your bag.', items: await customerCart(token) });
     }
@@ -157,7 +155,7 @@ export async function POST(request: NextRequest, context: Context) {
       const line = (await customerCart(token)).find(item => item.id === data.item_id);
       if (!line) throw new CustomerError(404, 'Bag item not found.');
       if (action === 'cart-update' && data.quantity! > line.stock) throw new CustomerError(422, 'The requested quantity is not available.');
-      await customerRequest(action === 'cart-update' ? 'cart/update-count' : 'cart/remove-item', token, 'POST', { product_id: line.productId, ...(action === 'cart-update' ? { count: data.quantity } : {}) });
+      await customerRequest(action === 'cart-update' ? 'cart/update-count' : 'cart/remove-item', token, 'POST', { product_id: line.productId, variant_id:line.variantId, cart_id:line.id, ...(action === 'cart-update' ? { count: data.quantity } : {}) });
       return json({ items: await customerCart(token), message: 'Bag updated.' });
     }
     if (action === 'coupon') {

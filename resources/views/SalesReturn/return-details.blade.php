@@ -374,9 +374,9 @@
                             @forelse ($return_details?->items as $item)
                                 <div class="item-card">
                                     <div class="product-info mb-2">
-                                        <div class="item-header">{{ $item->product?->product_name }}</div>
+                                        <div class="item-header">{{ $item->orderItem?->purchased_name ?? $item->product?->product_name }} <small>{{ $item->orderItem?->purchased_options }}</small></div>
                                         <img src="{{ $item->product?->primaryImage?->image_path ? asset('storage/' . $item->product->primaryImage->image_path) : asset('images/placeholder.png') }}"
-                                            alt="{{ $item->product?->product_name }}" class="product-image">
+                                            alt="{{ $item->orderItem?->purchased_name ?? $item->product?->product_name }} <small>{{ $item->orderItem?->purchased_options }}</small>" class="product-image">
                                     </div>
                                     <div class="item-details">
                                         <div class="item-detail">

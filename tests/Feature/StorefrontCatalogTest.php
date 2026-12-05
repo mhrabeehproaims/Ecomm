@@ -29,7 +29,7 @@ class StorefrontCatalogTest extends TestCase
         $this->data = ['product_name' => 'Admin Catalog Product', 'product_desc' => 'Real admin request', 'health_benefit' => '',
             'category' => $category, 'product_brand' => $brand, 'product_mrp' => 1500, 'special_price' => 1150,
             'retail_price' => 1200, 'primary_price' => 'retail', 'product_stock' => 7];
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create()->forceFill(['manage_catalogue'=>true]));
     }
 
     private function createProduct(): Product
@@ -47,9 +47,9 @@ class StorefrontCatalogTest extends TestCase
         $this->assertEquals($product->product_id, decrypt($list['product_id']));
         $this->assertEquals(1200, $list['retail']);
         $this->getJson('/api/api-products/'.rawurlencode($list['product_id']))->assertOk()->assertJsonPath('0.product_name', $this->data['product_name']);
-        $this->putJson('/products/update/'.$product->product_id, array_replace($this->data, ['product_name' => 'Updated Admin Product', 'retail_price' => 1100, 'product_stock' => 0]))->assertRedirect();
-        $this->getJson('/api/api-products?keyword=Updated')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.stock', 0);
-        $this->getJson('/products/'.$product->product_id.'/updateStatus')->assertOk()->assertJsonPath('status', false);
+        $this->putJson('/products/update/'.$product->product_id, array_replace(array_diff_key($this->data,['product_stock'=>true]), ['product_name' => 'Updated Admin Product', 'retail_price' => 1100]))->assertRedirect();
+        $this->getJson('/api/api-products?keyword=Updated')->assertOk()->assertJsonCount(1, 'data')->assertJsonPath('data.0.stock', 7);
+        $this->patchJson('/products/'.$product->product_id.'/updateStatus')->assertOk()->assertJsonPath('status', false);
         $this->getJson('/api/api-products')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/api-products/'.rawurlencode($list['product_id']))->assertNotFound();
     }
@@ -68,7 +68,7 @@ class StorefrontCatalogTest extends TestCase
         $product = $this->createProduct();
         $this->postJson('/featured-products', ['selected_products' => [$product->product_id]])->assertOk();
         $this->getJson('/api/featured-prods')->assertOk()->assertJsonCount(1, 'data');
-        $this->getJson('/products/'.$product->product_id.'/updateStatus')->assertOk();
+        $this->patchJson('/products/'.$product->product_id.'/updateStatus')->assertOk();
         $this->getJson('/api/featured-prods')->assertOk()->assertJsonCount(0, 'data');
         $this->getJson('/api/random_products')->assertOk()->assertJsonCount(0, 'data');
     }
@@ -83,11 +83,11 @@ class StorefrontCatalogTest extends TestCase
         $service->flush();
         Http::assertNothingSent();
         DB::commit();
-        $this->putJson('/products/update/'.$product->product_id, array_replace($this->data, ['retail_price' => 1100]))->assertRedirect();
+        $this->putJson('/products/update/'.$product->product_id, array_replace(array_diff_key($this->data,['product_stock'=>true]), ['retail_price' => 1100]))->assertRedirect();
         $service->flush();
         Http::assertSentCount(1);
         Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer '.str_repeat('a', 32)));
-        $this->getJson('/products/'.$product->product_id.'/updateStatus')->assertOk();
+        $this->patchJson('/products/'.$product->product_id.'/updateStatus')->assertOk();
         $service->flush();
         Http::assertSentCount(2);
     }

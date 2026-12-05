@@ -17,9 +17,22 @@ class Product extends Model
 
     protected $appends = ['encrypted_product_id', 'offer', 'offer_price'];
 
+    protected $casts = ['variant_inventory' => 'boolean', 'clothing_specs' => 'array', 'package_dimensions' => 'array'];
+
+    public function variants() { return $this->hasMany(ProductVariant::class, 'product_id', 'product_id')->orderBy('variant_id'); }
+    public function sizeChart() { return $this->belongsTo(SizeChart::class); }
+    public function fabric() { return $this->belongsTo(ClothingMaster::class, 'fabric_id'); }
+    public function pattern() { return $this->belongsTo(ClothingMaster::class, 'pattern_id'); }
+    public function fitType() { return $this->belongsTo(ClothingMaster::class, 'fit_type_id'); }
+    public function sleeveType() { return $this->belongsTo(ClothingMaster::class, 'sleeve_type_id'); }
+    public function neckType() { return $this->belongsTo(ClothingMaster::class, 'neck_type_id'); }
+    public function occasion() { return $this->belongsTo(ClothingMaster::class, 'occasion_id'); }
+    public function targetGroup() { return $this->belongsTo(ClothingMaster::class, 'target_group_id'); }
+    public function sizeGroup() { return $this->belongsTo(ClothingMaster::class, 'size_group_id'); }
+
     public function images()
     {
-        return $this->hasMany(ProductImage::class, 'product_id', 'product_id');
+        return $this->hasMany(ProductImage::class, 'product_id', 'product_id')->orderByDesc('is_primary')->orderBy('display_order')->orderBy('image_id');
     }
 
     public function getEncryptedProductIdAttribute()
@@ -99,7 +112,7 @@ class Product extends Model
 
     public function scopeForCatalog(Builder $query): Builder
     {
-        return $query->active()->with(['category', 'subCategory', 'brand', 'size', 'weight', 'unit', 'packageType', 'images']);
+        return $query->active()->with(['category', 'subCategory', 'brand', 'size', 'weight', 'unit', 'packageType', 'images', 'descriptionImages', 'variants.colour', 'variants.size', 'sizeChart', 'fabric', 'pattern', 'fitType', 'sleeveType', 'neckType', 'occasion', 'targetGroup', 'sizeGroup']);
     }
 
     public function stock()

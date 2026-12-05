@@ -44,7 +44,7 @@ final class ReturnService
         foreach (DB::table('order_items')->where('order_id', $orderId)->get() as $item) {
             $used = DB::table('sales_return_items as i')->join('sales_returns as r', 'r.return_id', '=', 'i.sales_return_id')
                 ->where('i.order_item_id', $item->order_item_id)->where('r.status', '!=', 'rejected')->sum('i.quantity');
-            $saved = collect($snapshot)->firstWhere('product_id', $item->product_id);
+            $saved = collect($snapshot)->first(fn ($line) => $line['product_id'] == $item->product_id && ($line['variant_id'] ?? null) == $item->variant_id);
             $policy = $saved['return_policy'] ?? $this->policy($item->product_id);
             $types = [];
             $deadlines = [];
@@ -100,7 +100,7 @@ final class ReturnService
                 $minor = Money::minor($item->total);
                 $amount = Money::ratio($minor, $already + $line['quantity'], $item->quantity) - Money::ratio($minor, $already, $item->quantity);
                 $total += $amount;
-                $lines[] = ['product_id' => $item->product_id, 'order_item_id' => $item->order_item_id, 'quantity' => $line['quantity'],
+                $lines[] = ['product_id' => $item->product_id, 'order_item_id' => $item->order_item_id, 'variant_id' => $item->variant_id, 'replacement_variant_id' => $data['return_type'] === 'replacement' ? $item->variant_id : null, 'quantity' => $line['quantity'],
                     'price' => Money::decimal(Money::ratio($amount, 1, $line['quantity'])), 'subtotal' => Money::decimal($amount)];
             }
             $id = DB::table('sales_returns')->insertGetId(['order_id' => $order->order_id, 'customer_id' => $customer, 'return_date' => now(),

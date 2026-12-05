@@ -106,7 +106,7 @@
                                         @forelse ($products as $product)
                                             <tr>
                                                 <td class="text-center align-middle">{{ $loop->iteration }}</td>
-                                                <td class="text-start align-middle">{{ $product->product_name }}</td>
+                                                <td class="text-start align-middle">{{ $product->product_name }}@foreach($product->variants as $variant)<div class="small {{ $variant->stock <= $variant->minimum_stock ? 'text-danger' : 'text-muted' }}">{{ $variant->sku }} · {{ $variant->colour?->name }} / {{ $variant->size?->size_name }} · {{ $variant->stock }} available</div>@endforeach</td>
                                                 <td class="text-start align-middle">{{ $product->category->categ_name }}
                                                 </td>
                                                 <td class="text-start align-middle">
@@ -121,12 +121,12 @@
 
                                                 </td>
 
-                                                <td class="text-center"><button class="btn btn-light addStock"
+                                                <td class="text-center">@if($product->variant_inventory)<a class="btn btn-light" href="{{ route('products.edit',$product) }}">Adjust variants</a>@else<button class="btn btn-light addStock"
                                                         data-id="{{ $product->product_id }}"
                                                         data-name="{{ $product->product_name }}"
                                                         data-stock="{{ $product->stock ?? 0 }}"
                                                         data-unit="{{ ucwords(optional($product->unit)->unit_name) }}">Add
-                                                        Stock</button></td>
+                                                        Stock</button> @endif</td>
                                             </tr>
                                         @empty
                                             <tr>
@@ -173,7 +173,7 @@
                                     </div>
                                 </div>
                                 <input type="number" name="product_id" id="hidden_id" value="" hidden>
-                                <input type="text" name="hidden_unit" class="hidden_unit" hidden>
+                                <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><label for="stock-reason">Reason</label><input class="form-control" id="stock-reason" name="reason" required minlength="5"><input type="text" name="hidden_unit" class="hidden_unit" hidden>
 
                                 <div class="col-sm-12 col-md-6">
                                     <div class="mb-1">

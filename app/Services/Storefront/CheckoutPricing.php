@@ -41,7 +41,7 @@ final class CheckoutPricing
         if ($method === 'cod' && ! config('storefront.cod_enabled')) {
             throw ValidationException::withMessages(['payment_method' => 'Cash on delivery is not available.']);
         }
-        $cartQuery = DB::table('carts')->where('user_id', $customer)->orderBy('product_id')->orderBy('cart_id');
+        $cartQuery = DB::table('carts')->where('user_id', $customer)->where('quantity', '>', 0)->orderBy('product_id')->orderBy('variant_id')->orderBy('cart_id');
         $cart = ($lock ? $cartQuery->lockForUpdate() : $cartQuery)->get();
         if ($cart->isEmpty()) {
             throw ValidationException::withMessages(['cart' => 'Your bag is empty.']);
@@ -49,21 +49,31 @@ final class CheckoutPricing
         $ids = $cart->pluck('product_id')->unique()->sort()->values();
         $productsQuery = DB::table('products')->whereIn('product_id', $ids)->orderBy('product_id');
         $products = ($lock ? $productsQuery->lockForUpdate() : $productsQuery)->get()->keyBy('product_id');
+        $variantQuery = \App\Models\ProductVariant::with(['colour', 'size'])->whereIn('product_id', $ids)->orderBy('product_id')->orderBy('variant_id');
+        $variants = ($lock ? $variantQuery->lockForUpdate() : $variantQuery)->get()->keyBy('variant_id');
         $lines = [];
         $subtotal = 0;
-        foreach ($cart->groupBy('product_id') as $productId => $entries) {
+        foreach ($cart->groupBy(fn ($entry) => $entry->product_id.':'.($entry->variant_id ?? 'legacy')) as $entries) {
+            $productId = $entries->first()->product_id;
             $p = $products[$productId] ?? null;
+            $variantId = $entries->first()->variant_id;
+            $variant = $variantId ? ($variants[$variantId] ?? null) : null;
+            if ($p && $p->variant_inventory && ! $variantId) {
+                // A null cart line cannot be committed as a variant line: it would
+                // survive cart consumption and could collide with a mapped line.
+                throw ValidationException::withMessages(['variant_id' => 'Remove and re-add this item to select its variant.']);
+            }
+            if (($variantId && (! $variant || $variant->product_id != $productId)) || ($p && $p->variant_inventory && (! $variant || ! $variant->status))) {
+                throw ValidationException::withMessages(['variant_id' => 'A selected variant is no longer available.']);
+            }
             $quantity = $entries->sum('quantity');
-            if (! $p || (int) $p->status !== 1 || $quantity < 1 || $quantity > 99 || $quantity !== (int) $quantity || $p->stock < $quantity) {
+            if (! $p || (int) $p->status !== 1 || $quantity < 1 || $quantity > 99 || $quantity !== (int) $quantity || ($variant?->stock ?? $p->stock) < $quantity) {
                 throw ValidationException::withMessages(['cart' => 'A product is unavailable or its quantity exceeds available stock.']);
             }
             $model = (new Product)->newFromBuilder((array) $p);
-            $base = match ($p->primary_price) {
-                'retail' => $p->retail, 'wholesale' => $p->wholesale, 'special_price' => $p->special_price, default => $p->mrp
-            };
-            $actual = Money::minor($base);
-            $offer = $model->offer_price;
-            $unit = $offer === null ? $actual : min($actual, Money::minor($offer));
+            $price = app(\App\Services\Catalogue\ProductPricingService::class)->price($model, $variant);
+            $actual = $price['actual_minor'];
+            $unit = $price['unit_minor'];
             $tax = DB::table('tax_schedules')->where('tax_id', $p->tax_schedule_id)->where('status', 1)->first();
             if (! $tax) {
                 throw ValidationException::withMessages(['tax' => 'A product tax schedule is unavailable.']);
@@ -84,7 +94,8 @@ final class CheckoutPricing
             if ($subtotal > 9999999999) {
                 throw ValidationException::withMessages(['cart' => 'Order amount exceeds supported limits.']);
             }
-            $lines[] = ['product_id' => (int) $productId, 'name' => $p->product_name, 'quantity' => $quantity, 'unit_minor' => $unit,
+            $lines[] = ['product_id' => (int) $productId, 'variant_id' => $variant?->variant_id, 'public_id' => $p->public_id,
+                'style_code' => $p->style_code, 'sku' => $variant?->sku, 'size' => $variant?->size?->size_name, 'colour' => $variant?->colour?->name, 'name' => $p->product_name, 'quantity' => $quantity, 'unit_minor' => $unit,
                 'actual_minor' => $actual, 'line_minor' => $total, 'tax_basis_points' => $rate,
                 'cgst_basis_points' => $local ? $cgst : 0, 'sgst_basis_points' => $local ? $sgst : 0, 'igst_basis_points' => $local ? 0 : $igst,
                 'cart' => $entries->map(fn ($e) => ['id' => $e->cart_id, 'quantity' => $e->quantity])->values()->all(),

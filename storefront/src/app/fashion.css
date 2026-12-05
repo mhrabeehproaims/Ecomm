@@ -532,3 +532,5 @@ body { font-size: 16px; }
   .fashion-dialog:has(.auth-alert) { inset: auto; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(calc(100% - 32px), 420px); height: auto; max-width: 420px; max-height: 90dvh; margin: 0; padding: 0; }
   .fashion-dialog:has(.auth-alert) .fashion-dialog-panel { width: 100%; height: auto; max-height: 90dvh; padding: 20px; }
 }
+
+.colour-swatch{display:inline-block;width:18px;height:18px;border:1px solid #aaa;border-radius:50%;vertical-align:middle;margin-right:8px}.colour-choice .size-options button{display:inline-flex;align-items:center;width:auto;min-width:90px;padding:10px}.variant-identity{font-size:.8rem;color:#625e59}.size-chart-scroll{overflow:auto}.size-chart-scroll table{border-collapse:collapse;width:100%;margin:20px 0}.size-chart-scroll td,.size-chart-scroll th{padding:12px;border:1px solid #ddd;text-align:left}.quick-view-content .product-gallery{min-width:0}

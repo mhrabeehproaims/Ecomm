@@ -1,0 +1,10 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { productSchema } from '../src/lib/contracts';
+import { selectedVariant, sizeAfterColour, colourGallery } from '../src/lib/variants';
+import { filterProducts } from '../src/lib/catalog';
+import { shoppingKey } from '../src/lib/shopping-key';
+const p = productSchema.parse({product_id:'encrypted-fixture',public_id:'stable',product_name:'Shirt',variant_inventory:true, variants:[{variant_id:1,sku:'B-S',colour_id:1,size_id:1,colour:'Black',size:'S',available:true,stock:2,price:100,mrp:150},{variant_id:2,sku:'W-S',colour_id:2,size_id:1,colour:'White',size:'S',available:false,stock:0,price:100,mrp:150},{variant_id:3,sku:'W-M',colour_id:2,size_id:2,colour:'White',size:'M',available:true,stock:2,price:120,mrp:150}],gallery:[{id:1,path:'parent.jpg',colour_id:null,alt:'Parent',primary:true,order:0},{id:2,path:'black.jpg',colour_id:1,alt:'Black',primary:false,order:1}]});
+test('variant selection and colour changes preserve only available combinations',()=>{assert.equal(selectedVariant(p,1,1)?.sku,'B-S');assert.equal(sizeAfterColour(p,2,1),undefined);assert.equal(sizeAfterColour(p,2,2),2)});
+test('combined filters match the same available variant',()=>{assert.deepEqual(filterProducts([p],{colour:'White',size:'S',stock:'in'}),[]);assert.deepEqual(filterProducts([p],{colour:'White',size:'M',stock:'in'}),[p])});
+test('gallery and stable wishlist identity',()=>{assert.equal(colourGallery(p,1)[0].path,'black.jpg');assert.equal(colourGallery(p,2)[0].path,'parent.jpg');assert.equal(shoppingKey(p),shoppingKey({...p,product_name:'Renamed'}))});

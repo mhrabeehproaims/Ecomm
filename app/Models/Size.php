@@ -11,7 +11,10 @@ class Size extends Model
     use Cachable;
 
     protected $primaryKey = "size_id";
-    protected $fillable = ['size_name', 'status'];
+    protected $fillable = ['size_name', 'status', 'size_group_id', 'code', 'display_order'];
+
+    public function sizeGroup() { return $this->belongsTo(ClothingMaster::class, 'size_group_id'); }
+    public function variants() { return $this->hasMany(ProductVariant::class, 'size_id', 'size_id'); }
 
     public function getStatusTextAttribute()
     {

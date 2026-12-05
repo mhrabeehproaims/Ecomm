@@ -13,6 +13,7 @@ class Cart extends Model
         'user_id',
         'session_id',
         'product_id',
+        'variant_id',
         'quantity',
         'price',
         'options'
@@ -22,6 +23,7 @@ class Cart extends Model
     {
         return $this->belongsTo(Product::class, 'product_id', 'product_id');
     }
+    public function variant() { return $this->belongsTo(ProductVariant::class, 'variant_id', 'variant_id'); }
     public function customer()
     {
         return $this->belongsTo(Customer::class, 'user_id', 'customer_id');

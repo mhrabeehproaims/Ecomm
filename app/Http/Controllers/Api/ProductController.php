@@ -23,7 +23,16 @@ class ProductController extends Controller
         $category_name = $request->query('category_name'); // for category wise filter
         $search_keyword = $request->query('keyword'); // for category wise filter
 
+        $filters = $request->validate(['category_id'=>'nullable|integer|min:1','brand_id'=>'nullable|integer|min:1','size_id'=>'nullable|integer|min:1','colour_id'=>'nullable|integer|min:1','fabric_id'=>'nullable|integer|min:1','fit_type_id'=>'nullable|integer|min:1','available'=>'nullable|boolean','min'=>'nullable|numeric|min:0','max'=>'nullable|numeric|min:0']);
         $query = Product::forCatalog()->orderByDesc('product_id');
+        foreach (['category_id','brand_id','fabric_id','fit_type_id'] as $field) if (isset($filters[$field])) $query->where($field,$filters[$field]);
+        if (isset($filters['size_id']) || isset($filters['colour_id']) || !empty($filters['available'])) {
+            $query->whereHas('variants', function ($q) use ($filters) {
+                $q->where('status',1);
+                foreach (['size_id','colour_id'] as $field) if (isset($filters[$field])) $q->where($field,$filters[$field]);
+                if (!empty($filters['available'])) $q->where('stock','>',0);
+            });
+        }
 
         if ($search_keyword) {
             $query->where(function ($q) use ($search_keyword) {
@@ -49,6 +58,16 @@ class ProductController extends Controller
             $q->where('user_id', $userId);
         }])->get();
 
+        if (isset($filters['min']) || isset($filters['max'])) {
+            $products = $products->filter(function ($p) use ($filters) {
+                $options = $p->variant_inventory ? $p->variants->filter->status : collect([null]);
+                return $options->contains(function ($variant) use ($p,$filters) {
+                    if ($variant && ((isset($filters['size_id']) && $variant->size_id != $filters['size_id']) || (isset($filters['colour_id']) && $variant->colour_id != $filters['colour_id']) || (!empty($filters['available']) && $variant->stock < 1))) return false;
+                    $price = app(\App\Services\Catalogue\ProductPricingService::class)->price($p,$variant)['unit_minor'];
+                    return (!isset($filters['min']) || $price >= \App\Services\Storefront\Money::minor($filters['min'])) && (!isset($filters['max']) || $price <= \App\Services\Storefront\Money::minor($filters['max']));
+                });
+            })->values();
+        }
         return response()->json([
             'status' => 'success',
             'data' => ProductResource::collection($products)->map(function ($product) {

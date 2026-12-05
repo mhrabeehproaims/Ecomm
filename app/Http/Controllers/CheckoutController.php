@@ -165,6 +165,7 @@ class CheckoutController extends Controller
     // /////////////With coupon code
     public function checkout(Request $request)
     {
+        abort(410, 'Use the verified quote and order checkout endpoints.');
         $user = Auth::user();
         $request->validate([
             'coupon_code' => 'nullable|string',
