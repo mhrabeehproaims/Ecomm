@@ -1,6 +1,5 @@
 @extends('layouts.app')
 @push('styles')
-@push('styles')
     <style>
         .analytics-page,
         .analytics-page * {
@@ -204,7 +203,7 @@
         }
     </style>
 @endpush
-@section('title', 'Vantara | Create Product')
+@section('title', 'Analytics | Vantara')
 @section('content')
     <div class="main-content">
         <div class="page-content" style="background-color: rgb(254, 253, 253)">
@@ -310,4 +309,5 @@
             </div>
         </div>
         <x-footer></x-footer>
+    </div>
 @endsection

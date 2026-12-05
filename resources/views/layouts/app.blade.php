@@ -36,6 +36,7 @@
     <link href="{{ asset('assets/css/icons.min.css') }}" rel="stylesheet" type="text/css" />
     <!-- App Css-->
     <link href="{{ asset('assets/css/app.min.css') }}" rel="stylesheet" type="text/css" />
+    @include('layouts.partials.admin-theme')
     <!-- App js -->
     <script src="{{ asset('assets/js/plugin.js') }}"></script>
 
@@ -44,7 +45,7 @@
     <audio id="notifSound" src="{{ asset('assets/audio/notification_sound_1.wav') }}" preload="auto"></audio>
 </head>
 
-<body data-sidebar="dark1122" data-topbar="dark1122">
+<body class="admin-ui" data-sidebar="dark1122" data-topbar="dark1122">
 
     <!-- Begin page -->
     <div id="layout-wrapper">
@@ -75,11 +76,14 @@
                     </div>
 
                     <button type="button" class="btn btn-sm px-3 font-size-16 header-item waves-effect"
-                        id="vertical-menu-btn">
+                        id="vertical-menu-btn" aria-label="Toggle navigation">
                         <i class="fa fa-fw fa-bars"></i>
                     </button>
 
-                    <!-- App Search-->
+                    <div class="workspace-label">
+                        <strong>Commerce workspace</strong>
+                        <span>Vantara administration</span>
+                    </div>
 
                 </div>
 
@@ -88,7 +92,7 @@
                     <div class="dropdown d-inline-block">
                         <button type="button" class="btn header-item noti-icon waves-effect"
                             id="page-header-notifications-dropdown" data-bs-toggle="dropdown" aria-haspopup="true"
-                            aria-expanded="false">
+                            aria-expanded="false" aria-label="Notifications">
                             <i class="bx bx-bell bx-tada"></i>
                             <span class="badge bg-danger rounded-pill">{{ $notificationCount }}</span>
                         </button>
@@ -106,7 +110,7 @@
                                     </div>
                                 </div>
                             </div>
-                            <div data-simplebar style="max-height: 230px; background-color: #fcf8e3">
+                            <div data-simplebar class="notification-feed" style="max-height: 230px; background-color: #fcf8e3">
                                 @foreach ($unread_nofications as $notifs)
                                     <a href="{{ route('notification.index') }}" class="text-reset notification-item">
                                         <div class="d-flex">
@@ -212,7 +216,7 @@
                 <div id="sidebar-menu">
                     <!-- Left Menu Start -->
                     <ul class="metismenu list-unstyled" id="side-menu">
-                        <li class="menu-title" key="t-menu">Menu</li>
+                        <li class="menu-title" key="t-menu">Workspace</li>
 
                         <li>
                             <a href="{{ route('home') }}" class="has-arrodw waves-effect">
@@ -221,7 +225,7 @@
                             </a>
                         </li>
 
-                        <li class="menu-title" key="t-apps">Masters</li>
+                        <li class="menu-title" key="t-apps">Store management</li>
 
                         <li>
                             <a href="javascript: void(0);" class="has-arrow waves-effect">
@@ -233,7 +237,7 @@
                                 <li><a href="{{ route('sales-return.index') }}" key="t-orders">Sales Returns</a></li>
                                 <li>
                                     <a href="{{ route('policies.index') }}" class="">
-                                        <span key="t-dashboards">Retun Policy</span>
+                                        <span key="t-dashboards">Return Policy</span>
                                     </a>
                                 </li>
                                 <li>
@@ -243,7 +247,7 @@
                                 </li>
                                 <li>
                                     <a href="{{ route('orders.today_deliveries') }}" class="">
-                                        <span key="t-dashboards">Todays Deliveries</span>
+                                        <span key="t-dashboards">Today's Deliveries</span>
                                     </a>
                                 </li>
                             </ul>
@@ -298,7 +302,7 @@
                                 </li>
                                 <li>
                                     <a href="{{ route('wholsale.enquiry') }}" class="">
-                                        <span key="t-dashboards">Wholsale Enquiry</span>
+                                        <span key="t-dashboards">Wholesale Enquiries</span>
                                     </a>
                                 </li>
                             </ul>
@@ -335,6 +339,7 @@
                                 <i class="bx bx-detail"></i>
                                 <span key="t-dashboards">Analytics</span>
                             </a>
+                        </li>
                         <li>
                             <a href="https://www.vanthara.com" class="" target="_blank">
                                 <i class="bx bx-store"></i>
@@ -347,6 +352,7 @@
                                 <span key="t-dashboards">Notifications</span>
                             </a>
                         </li>
+                    </ul>
                 </div>
                 <!-- Sidebar -->
             </div>

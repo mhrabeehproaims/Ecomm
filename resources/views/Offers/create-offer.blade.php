@@ -10,7 +10,7 @@
 
         .offer-title {
             font-size: 16px;
-            font-weight: 700px;
+            font-weight: 700;
             color: black;
         }
 
@@ -28,7 +28,7 @@
         }
 
         .select2-container--default .select2-results__option--highlighted[aria-selected] {
-            background-color: #0a62ba !important;
+            background-color: var(--admin-primary) !important;
             color: #fff !important;
         }
 
@@ -39,8 +39,8 @@
         }
 
         .select2-container--default .select2-selection--multiple .select2-selection__choice {
-            background-color: #4e19ec;
-            border: 1px solid #0d6efd;
+            background-color: var(--admin-soft);
+            border: 1px solid var(--admin-primary);
 
             color: rgb(12, 2, 2);
             border-radius: 4px;
@@ -84,7 +84,7 @@
             font-weight: 600;
             color: #333;
             margin-bottom: 10px;
-            border-left: 4px solid #0d6efd;
+            border-left: 4px solid var(--admin-primary);
             padding-left: 10px;
         }
 

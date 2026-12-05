@@ -9,9 +9,8 @@
             background-color: rgba(0, 0, 0, 0.7) !important;
         }
 
-        .page-content * {
-            margin: 0;
-            padding: 0;
+        .grid-container,
+        .grid-container * {
             box-sizing: border-box;
         }
 
@@ -57,8 +56,8 @@
         }
 
         .status-badge {
-            background: linear-gradient(135deg, #02a01a 0%, #36d103 100%);
-            /* background: #02a01a; */
+            background: linear-gradient(135deg, #29805b 0%, #3b9465 100%);
+            /* background: #29805b; */
             color: white;
             padding: 5px 10px;
             border-radius: 15px;
@@ -111,7 +110,7 @@
         .card-icon {
             width: 48px;
             height: 48px;
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-dark) 100%);
             border-radius: 12px;
             display: flex;
             align-items: center;
@@ -163,7 +162,7 @@
             background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
             border-radius: 12px;
             padding: 20px;
-            /* border-left: 4px solid #667eea; */
+            /* border-left: 4px solid var(--admin-primary); */
             transition: all 0.3s;
         }
 
@@ -232,9 +231,9 @@
             width: 20px;
             height: 20px;
             background: rgb(255, 255, 255);
-            border: 3px solid #667eea;
+            border: 3px solid var(--admin-primary);
             border-radius: 50%;
-            box-shadow: 0 0 0 4px rgba(102, 126, 234, 0.1);
+            box-shadow: 0 0 0 4px rgba(var(--bs-primary-rgb), 0.1);
             margin-bottom: 12px;
         }
 
@@ -247,7 +246,7 @@
             transform: translate(-50%, -60%) rotate(45deg);
             width: 5px;
             height: 9px;
-            border: solid #667eea;
+            border: solid var(--admin-primary);
             border-width: 0 2px 2px 0;
         }
 
@@ -281,7 +280,7 @@
             right: -25px;
             top: 25px;
             font-size: 20px;
-            color: #667eea;
+            color: var(--admin-primary);
             z-index: 2;
         }
 

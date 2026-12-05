@@ -15,13 +15,15 @@
 
                 <div class="modal-body">
                     <div class="container-fluid text-center">
-                        <h4>Are you sure to delete <span class="name text-primary"></span>?</h4>
+                        <div class="delete-modal-icon mb-3"><i class="bx bx-trash" aria-hidden="true"></i></div>
+                        <h4 class="font-size-18">Delete <span class="name text-primary"></span>?</h4>
+                        <p class="text-muted mb-0">This action cannot be undone.</p>
                     </div>
                 </div>
 
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    <button type="submit" class="btn btn-primary">Confirm</button>
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-primary delete-confirm">Delete</button>
                 </div>
             </form>
         </div>

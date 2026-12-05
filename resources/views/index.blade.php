@@ -33,6 +33,18 @@
                 </div>
                 <!-- end page title -->
 
+                <div class="dashboard-welcome">
+                    <div>
+                        <div class="eyebrow">Your store at a glance</div>
+                        <h2>Welcome back, {{ auth()->user()->name }}.</h2>
+                        <p>Keep an eye on your orders, products, and customers from one place.</p>
+                    </div>
+                    <div class="welcome-actions">
+                        <a href="{{ route('orders.index') }}" class="btn btn-primary">View orders <i class="bx bx-right-arrow-alt ms-1" aria-hidden="true"></i></a>
+                        <a href="{{ route('products.create') }}" class="btn btn-light"><i class="bx bx-plus me-1" aria-hidden="true"></i> Add product</a>
+                    </div>
+                </div>
+
                 <div class="row">
                     {{-- <div class="col-xl-4"> --}}
                     {{-- <div class="card overflow-hidden">
