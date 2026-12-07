@@ -198,19 +198,34 @@ class SalesReturnController extends Controller
 
             return response()->json(['status' => 'success', 'status2' => $data['status'], 'message' => 'Return status updated.']);
         }
-        abort_if(DB::table('sales_return_items')->where('sales_return_id',$id)->whereIn('product_id',DB::table('products')->where('variant_inventory',1)->select('product_id'))->exists(), 409, 'Legacy variant identity requires reconciliation before inventory or financial changes.');
+        abort_if(DB::table('sales_return_items')->where('sales_return_id', $id)->whereIn('product_id', DB::table('products')->where('variant_inventory', 1)->select('product_id'))->exists(), 409, 'Legacy variant identity requires reconciliation before inventory or financial changes.');
         $request->validate([
             'status' => 'required|in:requested,accepted,rejected,picked_up,collected,refunded,replaced',
         ]);
 
         $status = $request->status;
-        $salesReturn = SalesReturn::with(['order.customer', 'items.product.taxSchedule'])->findOrFail($id);
-
-        $salesReturn->update(['status' => $status]);
-
         DB::beginTransaction();
 
         try {
+            $salesReturn = SalesReturn::disableCache()->with(['order.customer', 'items.product.taxSchedule'])->lockForUpdate()->findOrFail($id);
+            $products = DB::table('products')->whereIn('product_id', $salesReturn->items->pluck('product_id')->unique()->all())
+                ->orderBy('product_id')->lockForUpdate()->get();
+            if ($products->contains(fn ($product) => $product->variant_inventory)) {
+                DB::rollBack();
+
+                return response()->json(['status' => 'error', 'message' => 'Legacy variant identity requires reconciliation before inventory or financial changes.'], 409);
+            }
+            if (in_array($salesReturn->status, ['refunded', 'replaced'], true)) {
+                DB::rollBack();
+
+                return response()->json(['status' => 'error', 'message' => 'This legacy return is already complete and requires reconciliation.'], 409);
+            }
+            if ($status === 'replaced') {
+                DB::rollBack();
+
+                return response()->json(['status' => 'error', 'message' => 'Legacy replacement requires reviewed financial terms and historical delivery evidence.'], 409);
+            }
+            $salesReturn->update(['status' => $status]);
             $originalOrder = $salesReturn->order;
             $user = $originalOrder->customer;
             if ($status === 'accepted') {
@@ -244,77 +259,6 @@ class SalesReturnController extends Controller
                     'changed_by' => 1,
                     'remarks' => 'Amount Refunded',
                 ]);
-            } elseif ($status === 'replaced') {
-
-                $newOrder = Order::create([
-                    'customer_id' => $user->customer_id,
-                    'reference_order_id' => $originalOrder->order_id,
-                    'total_tax_amount' => 0,
-                    'discount' => 0,
-                    'total_amount' => 0,
-                    'status' => 'reissued',
-                    'payment_status' => 'unpaid',
-                    'paid_at' => now(),
-                ]);
-
-                foreach ($salesReturn->items as $item) {
-                    $product = $item->product;
-                    $price = $product->special_price ?? $product->default_price_value;
-                    $taxSchedule = $product->taxSchedule;
-
-                    $itemTotal = $price * $item->quantity;
-                    $taxPercent = $taxSchedule->tax_percentage ?? 0;
-                    $taxAmount = ($itemTotal * $taxPercent) / 100;
-
-                    $tax_value = $this->reverseTaxCalc($taxPercent ?? 0, $itemTotal);
-                    $tax_amount = $tax_value['tax_amount'] ?? 0;
-                    $base_price = $tax_value['base_price'] ?? 0;
-
-                    OrderItem::create([
-                        'order_id' => $newOrder->order_id,
-                        'product_id' => $product->product_id,
-                        'quantity' => $item->quantity,
-                        'price' => $price,
-                        'total' => $itemTotal,
-                        'tax_percent' => $taxPercent,
-                        'cgst_percent' => $taxSchedule->cgst ?? 0,
-                        'sgst_percent' => $taxSchedule->sgst ?? 0,
-                        'igst_percent' => $taxSchedule->igst ?? 0,
-                        'amount_wo_tax' => $base_price,
-                        'cgst_amount' => $tax_amount / 2,
-                        'sgst_amount' => $tax_amount / 2,
-                        'igst_amount' => $tax_amount,
-                    ]);
-
-                    // 🔻 Stock decrease only for replaced items
-                    // $product->decrement('stock', $item->quantity);
-
-                    // StockManagement::create([
-                    //     'product_id'   => $product->product_id,
-                    //     'quantity'     => $item->quantity,
-                    //     'stock_status' => 'out_stock',
-                    //     'notes'        => 'Reissued product for sales return ID: ' . $salesReturn->return_id,
-                    // ]);
-                }
-
-                $newOrder->update([
-                    'total_amount' => $tax_amount + $base_price,
-                    'total_tax_amount' => $tax_amount,
-                ]);
-
-                $salesReturn->update(['reissued_order_id' => $newOrder->order_id]);
-
-                OrderStatusLog::create([
-                    'order_id' => $newOrder->order_id,
-                    'status' => 'reissued',
-                    'changed_by' => 1,
-                    'remarks' => 'Reissued items for sales return #'.$salesReturn->return_id,
-                ]);
-
-                if (filled($user->email)) {
-                    $item = SalesReturnItems::where('sales_return_id', $id)->first();
-                    Mail::to($user->email)->send(new OrderReissuedMail($newOrder, $item));
-                }
             } else {
                 OrderStatusLog::create([
                     'order_id' => $originalOrder->order_id,
@@ -330,7 +274,7 @@ class SalesReturnController extends Controller
                 'status' => 'success',
                 'status2' => $status,
             ]);
-        } catch (\Exception $e) {
+        } catch (\Throwable $e) {
             DB::rollBack();
 
             return response()->json([

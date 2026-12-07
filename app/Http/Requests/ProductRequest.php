@@ -12,6 +12,29 @@ use Illuminate\Validation\Rule;
 
 abstract class ProductRequest extends FormRequest
 {
+    private ?\Illuminate\Support\Collection $savedVariantsForValidation = null;
+
+    private ?object $savedProductForValidation = null;
+
+    private function savedProductForValidation(): ?object
+    {
+        return $this->savedProductForValidation ??= $this->productId() ? DB::table('products')->where('product_id', $this->productId())->first() : null;
+    }
+
+    private function sameSavedProductValue(string $field): bool
+    {
+        $value = $this->input($field);
+
+        return is_scalar($value) && (string) ($this->savedProductForValidation()?->{$field} ?? '') === (string) $value;
+    }
+
+    private function savedVariantsForValidation(): \Illuminate\Support\Collection
+    {
+        return $this->savedVariantsForValidation ??= $this->productId()
+            ? DB::table('product_variants')->where('product_id', $this->productId())->get(['variant_id', 'colour_id', 'size_id'])->keyBy('variant_id')
+            : collect();
+    }
+
     public function authorize(): bool
     {
         return Gate::allows('manage-catalogue');
@@ -65,15 +88,39 @@ abstract class ProductRequest extends FormRequest
             'product_discount' => ['nullable', 'numeric', 'min:0', $this->input('discount_type') === 'percentage' ? 'max:100' : 'lte:product_mrp'],
             'discount_type' => 'nullable|in:rupee,percentage', 'hsn_code' => 'nullable|string|max:30', 'package_weight' => 'nullable|numeric|min:0|max:999999',
             'material_composition' => 'nullable|string|max:2000', 'care_instructions' => 'nullable|string|max:5000', 'country_of_origin' => 'nullable|string|max:100', 'manufacturer_information' => 'nullable|string|max:2000',
-            'size_chart_id' => ['nullable', 'integer', Rule::exists('size_charts', 'id')->where('status', 1)->where('size_group_id', $this->input('size_group_id'))],
+            'size_chart_id' => ['nullable', 'integer', Rule::exists('size_charts', 'id')->where('size_group_id', $this->input('size_group_id'))->when(! $this->sameSavedProductValue('size_chart_id'), fn ($rule) => $rule->where('status', 1))],
             'clothing_specs' => 'nullable|array:waist,rise,inseam,length', 'clothing_specs.*' => 'nullable|string|max:100',
             'package_dimensions' => 'nullable|array:length,width,height,unit', 'package_dimensions.length' => 'nullable|numeric|min:0', 'package_dimensions.width' => 'nullable|numeric|min:0', 'package_dimensions.height' => 'nullable|numeric|min:0', 'package_dimensions.unit' => 'nullable|in:cm,inches',
             'meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320', 'canonical_url' => 'nullable|url:http,https|max:500',
             'variants' => 'sometimes|array|min:1|max:500',
             'variants.*' => 'array:variant_id,colour_id,size_id,sku,barcode,opening_stock,minimum_stock,mrp,retail,wholesale,special_price,status',
             'variants.*.variant_id' => ['nullable', 'integer', 'distinct', Rule::exists('product_variants', 'variant_id')->where('product_id', $id ?? 0)],
-            'variants.*.colour_id' => ['nullable', 'integer', Rule::exists('clothing_masters', 'id')->where('kind', 'colours')->where('status', 1)],
-            'variants.*.size_id' => ['nullable', 'integer', $active('sizes', 'size_id')],
+            'variants.*.colour_id' => Rule::forEach(function ($value, $attribute) {
+                if (! is_scalar($value) && $value !== null) {
+                    return ['integer'];
+                }
+                $index = explode('.', $attribute)[1];
+                $saved = $this->savedVariantsForValidation()->get($this->input("variants.$index.variant_id"));
+                $rule = Rule::exists('clothing_masters', 'id')->where('kind', 'colours');
+                if (! $saved || (string) $saved->colour_id !== (string) $value) {
+                    $rule->where('status', 1);
+                }
+
+                return ['nullable', 'integer', $rule];
+            }),
+            'variants.*.size_id' => Rule::forEach(function ($value, $attribute) {
+                if (! is_scalar($value) && $value !== null) {
+                    return ['integer'];
+                }
+                $index = explode('.', $attribute)[1];
+                $saved = $this->savedVariantsForValidation()->get($this->input("variants.$index.variant_id"));
+                $rule = Rule::exists('sizes', 'size_id');
+                if (! $saved || (string) $saved->size_id !== (string) $value) {
+                    $rule->where('status', 1);
+                }
+
+                return ['nullable', 'integer', $rule];
+            }),
             'variants.*.sku' => 'required|string|max:100|regex:/^[A-Z0-9_-]+$/D|distinct:ignore_case',
             'variants.*.barcode' => 'nullable|string|max:100|distinct:ignore_case', 'variants.*.opening_stock' => 'nullable|integer|min:0|max:2147483647',
             'variants.*.minimum_stock' => 'required|integer|min:0|max:2147483647', 'variants.*.status' => 'required|boolean',
@@ -87,12 +134,29 @@ abstract class ProductRequest extends FormRequest
             'new_images_meta' => 'nullable|array|max:30', 'new_images_meta.*' => 'array:colour_id,alt_text,display_order',
         ];
         foreach (['images_meta', 'new_images_meta'] as $prefix) {
-            $r[$prefix.'.*.colour_id'] = ['nullable', 'integer', Rule::exists('clothing_masters', 'id')->where('kind', 'colours')->where('status', 1)];
+            $r[$prefix.'.*.colour_id'] = Rule::forEach(function ($value, $attribute) use ($prefix) {
+                if (! is_scalar($value) && $value !== null) {
+                    return ['integer'];
+                }
+                $index = explode('.', $attribute)[1];
+                $imageId = $prefix === 'images_meta' ? $this->input("images_meta.$index.image_id") : null;
+                $same = $imageId && DB::table('product_images')->where('product_id', $this->productId())->where('image_id', $imageId)->where('colour_id', $value)->exists();
+                $rule = Rule::exists('clothing_masters', 'id')->where('kind', 'colours');
+                if (! $same) {
+                    $rule->where('status', 1);
+                }
+
+                return ['nullable', 'integer', $rule];
+            });
             $r[$prefix.'.*.alt_text'] = 'nullable|string|max:200';
             $r[$prefix.'.*.display_order'] = 'nullable|integer|min:0|max:100000';
         }
         foreach (ClothingMaster::PRODUCT_FIELDS as $field => $kind) {
-            $r[$field] = ['nullable', 'integer', Rule::exists('clothing_masters', 'id')->where('kind', $kind)->where('status', 1)];
+            $rule = Rule::exists('clothing_masters', 'id')->where('kind', $kind);
+            if (! $this->sameSavedProductValue($field)) {
+                $rule->where('status', 1);
+            }
+            $r[$field] = ['nullable', 'integer', $rule];
         }
         foreach (['mrp', 'retail', 'wholesale', 'special_price'] as $field) {
             $r['variants.*.'.$field] = $price;
@@ -142,6 +206,10 @@ abstract class ProductRequest extends FormRequest
                 }
             }
             $category = \App\Models\Category::find($this->category);
+            if (! $this->exists('subcategory') && $this->savedProductForValidation()?->sub_category_id
+                && ! DB::table('sub_categories')->where('subCat_id', $this->savedProductForValidation()->sub_category_id)->where('cat_id', $this->category)->exists()) {
+                $v->errors()->add('category', 'The existing subcategory does not belong to the selected category; select or clear it.');
+            }
             foreach (($category?->clothing_fields['required'] ?? []) as $field) {
                 if (! $this->filled($field)) {
                     $v->errors()->add($field, 'Required for this category.');

@@ -9,6 +9,50 @@ use Illuminate\Validation\Rule;
 
 class ClothingMasterRequest extends FormRequest
 {
+    private bool $duplicateMeasurementKeys = false;
+
+    private function hasDuplicateObjectKeys(string $json): bool
+    {
+        $stack = [];
+        $length = strlen($json);
+        for ($i = 0; $i < $length; $i++) {
+            $char = $json[$i];
+            if ($char === '{' || $char === '[') {
+                $stack[] = ['object' => $char === '{', 'keys' => []];
+            } elseif ($char === '}' || $char === ']') {
+                array_pop($stack);
+            } elseif ($char === '"') {
+                $start = $i++;
+                for (; $i < $length; $i++) {
+                    if ($json[$i] === '\\') {
+                        $i++;
+
+                        continue;
+                    }
+                    if ($json[$i] === '"') {
+                        break;
+                    }
+                }
+                $next = $i + 1;
+                while ($next < $length && ctype_space($json[$next])) {
+                    $next++;
+                }
+                $top = count($stack) - 1;
+                if ($top >= 0 && $stack[$top]['object'] && ($json[$next] ?? '') === ':') {
+                    $key = json_decode(substr($json, $start, $i - $start + 1), true);
+                    if (is_string($key)) {
+                        if (array_key_exists($key, $stack[$top]['keys'])) {
+                            return true;
+                        }
+                        $stack[$top]['keys'][$key] = true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
     public function authorize(): bool
     {
         return Gate::allows('manage-catalogue');
@@ -18,6 +62,9 @@ class ClothingMasterRequest extends FormRequest
     {
         foreach (['definitions', 'measurements', 'clothing_fields'] as $key) {
             if (is_string($this->input($key))) {
+                if ($key === 'measurements' && $this->hasDuplicateObjectKeys($this->input($key))) {
+                    $this->duplicateMeasurementKeys = true;
+                }
                 $value = json_decode($this->input($key), true);
                 if (is_array($value)) {
                     $this->merge([$key => $value]);
@@ -36,6 +83,8 @@ class ClothingMasterRequest extends FormRequest
             return ['clothing_fields' => 'required|array:visible,required', 'clothing_fields.visible' => 'present|array', 'clothing_fields.required' => 'present|array', 'clothing_fields.visible.*' => ['string', Rule::in($fields)], 'clothing_fields.required.*' => ['string', Rule::in($fields)]];
         }
         if ($kind === 'sizes') {
+            $rules['name'] = ['required', 'string', 'max:50', Rule::unique('sizes', 'size_name')->ignore($id, 'size_id')];
+
             return $rules + ['code' => ['required', 'string', 'max:80', Rule::unique('sizes', 'code')->ignore($id, 'size_id')], 'size_group_id' => ['nullable', 'integer', Rule::exists('clothing_masters', 'id')->where('kind', 'size-groups')->where('status', 1)]];
         }
         if ($kind !== 'size-charts') {
@@ -44,13 +93,16 @@ class ClothingMasterRequest extends FormRequest
 
         return $rules + ['size_group_id' => ['required', 'integer', Rule::exists('clothing_masters', 'id')->where('kind', 'size-groups')->where('status', 1)],
             'category_id' => 'nullable|integer|exists:categories,categ_id', 'sub_category_id' => ['nullable', 'integer', Rule::exists('sub_categories', 'subCat_id')->where('cat_id', $this->category_id)],
-            'measurement_unit' => 'required|in:cm,inches', 'definitions' => 'required|array|min:1|max:20', 'definitions.*' => 'required|string|max:80',
+            'measurement_unit' => 'required|in:cm,inches', 'definitions' => 'required|array|min:1|max:20', 'definitions.*' => 'required|string|max:80|distinct:ignore_case',
             'measurements' => 'required|array|min:1|max:100', 'measurements.*' => 'required|array', 'measurements.*.*' => 'nullable|numeric|min:0|max:10000', 'instructions' => 'nullable|string|max:5000'];
     }
 
     public function after(): array
     {
         return [function ($validator) {
+            if ($this->route('kind') === 'size-charts' && $this->duplicateMeasurementKeys) {
+                $validator->errors()->add('measurements', 'Duplicate size or measurement keys are not allowed.');
+            }
             if ($validator->errors()->isNotEmpty()) {
                 return;
             }

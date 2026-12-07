@@ -23,9 +23,10 @@ class UpdateSizeRequest extends FormRequest
     public function rules(): array
     {
         $id = $this->route('size');
+
         return [
-            'size_name' => ['required', Rule::unique('sizes', 'size_name')->ignore($id, 'size_id')],
-            'size_status' => 'required|integer'
+            'size_name' => ['required', 'string', 'max:50', Rule::unique('sizes', 'size_name')->ignore($id, 'size_id')],
+            'size_status' => 'required|integer|in:0,1',
         ];
     }
 }

@@ -22,8 +22,8 @@ class StoreSizeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'size_name' => 'required|string|unique:sizes,size_name',
-            'size_status' => 'required|integer'
+            'size_name' => 'required|string|max:50|unique:sizes,size_name',
+            'size_status' => 'required|integer|in:0,1',
         ];
     }
 }

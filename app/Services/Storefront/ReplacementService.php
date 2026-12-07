@@ -22,6 +22,7 @@ final class ReplacementService
         abort_if($items->isEmpty(), 409, 'Replacement items are unavailable.');
         $lines = [];
         foreach ($items as $item) {
+            abort_if($item->replacement_variant_id !== null && (int) $item->replacement_variant_id !== (int) $item->variant_id, 409, 'Changing replacement variants is not supported.');
             $product = DB::table('products')->where('product_id', $item->product_id)->lockForUpdate()->first();
             abort_unless($product && (int) $product->status === 1 && ($product->variant_inventory ? DB::table('product_variants')->where('variant_id',$item->replacement_variant_id ?? $item->variant_id)->where('product_id',$item->product_id)->where('status',1)->lockForUpdate()->value('stock') : $product->stock) >= $item->quantity, 409, 'Replacement stock is unavailable.');
             $saved = collect($snapshot['items'])->first(fn ($line) => $line['product_id'] == $item->product_id && ($line['variant_id'] ?? null) == $item->variant_id);

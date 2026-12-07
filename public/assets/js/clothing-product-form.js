@@ -14,16 +14,19 @@
         return el;
     };
     function total() {
+        if (!body) return;
         const value = rows.reduce((sum, row) => sum + Number(row.variant_id ? row.stock || 0 : row.opening_stock || 0), 0);
         document.getElementById('variant-total').textContent = String(value);
+        const available = document.getElementById('status').value === '1' ? rows.reduce((sum, row) => sum + (Number(row.status ?? 1) ? Number(row.variant_id ? row.stock || 0 : row.opening_stock || 0) : 0), 0) : 0;
+        document.getElementById('variant-available').textContent = String(available);
     }
     function render() {
         if (!body) return;
         body.replaceChildren();
         rows.forEach((row, index) => {
             const tr = document.createElement('tr'); const cell = document.createElement('td');
-            const colour = colours.find(c => String(c.id) === String(row.colour_id));
-            const size = sizes.find(s => String(s.id) === String(row.size_id));
+            const colour = colours.find(c => String(c.id) === String(row.colour_id)) || (data.savedColours || []).find(c => String(c.id) === String(row.colour_id));
+            const size = sizes.find(s => String(s.id) === String(row.size_id)) || (data.savedSizes || []).find(s => String(s.id) === String(row.size_id));
             if (colour?.hex) { const dot = document.createElement('span'); dot.className = 'colour-dot'; dot.style.backgroundColor = colour.hex; cell.append(dot); }
             cell.append(document.createTextNode(`${colour?.name || 'Default colour'} / ${size?.name || 'Default size'}`));
             for (const key of ['variant_id', 'colour_id', 'size_id']) if (row[key]) { const hidden = input(`variants[${index}][${key}]`, row[key]); hidden.type = 'hidden'; cell.append(hidden); }
@@ -72,11 +75,15 @@
         document.querySelectorAll('[data-clothing-field]').forEach(el => { el.hidden = Boolean(profile?.visible && !profile.visible.includes(el.dataset.clothingField)); });
     }
     document.getElementById('category').addEventListener('change',categoryChanged); categoryChanged();
-    document.getElementById('size_group_id').addEventListener('change', () => {
+    document.getElementById('status').addEventListener('change', total);
+    function filterSizes() {
         const group = document.getElementById('size_group_id').value;
         document.querySelectorAll('#variant-sizes option').forEach(option => { option.disabled = Boolean(group && option.dataset.group !== group); if (option.disabled) option.selected = false; });
         document.querySelectorAll('#size_chart_id option').forEach(option => { const chart = data.charts.find(c => String(c.id) === option.value); option.disabled = Boolean(chart && group && String(chart.size_group_id) !== group); });
-    });
+        if (document.getElementById('size_chart_id').selectedOptions[0]?.disabled) document.getElementById('size_chart_id').value = '';
+    }
+    document.getElementById('size_group_id').addEventListener('change', filterSizes);
+    filterSizes();
     function previews(id, target, metadata) {
         document.getElementById(id).addEventListener('change', event => {
             const container = document.getElementById(target); container.replaceChildren();
@@ -99,6 +106,8 @@
     if (window.jQuery?.fn.select2) {
         window.jQuery('.master-select, #variant-sizes, #variant-colours').select2({ width:'100%' });
         window.jQuery('#category').on('change',categoryChanged);
+        window.jQuery('#size_group_id').on('change', filterSizes);
+        window.jQuery('#status').on('change', total);
     }
     render();
 })();

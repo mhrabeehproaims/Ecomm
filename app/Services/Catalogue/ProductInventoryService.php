@@ -17,7 +17,7 @@ final class ProductInventoryService
     {
         DB::transaction(function () use ($productId, $variantId, $delta, $key, $reason) {
             $product = Product::whereKey($productId)->lockForUpdate()->firstOrFail();
-            $previous = StockManagement::where('event_key', $key)->first();
+            $previous = StockManagement::where('event_key', $key)->lockForUpdate()->first();
             if ($previous) {
                 abort_unless((int) $previous->product_id === $productId && $previous->variant_id === $variantId
                     && (int) $previous->quantity === abs($delta) && $previous->stock_status === ($delta < 0 ? 'out_stock' : 'in_stock'), 409, 'This inventory key was already used for a different adjustment.');
@@ -63,11 +63,15 @@ final class ProductInventoryService
 
     public function aggregate(int $product): void
     {
-        // Includes inactive variants: disabling a listing never destroys physical inventory.
-        $total = DB::table('product_variants')->where('product_id', $product)->sum('stock');
-        if ($total > 2147483647) {
-            throw ValidationException::withMessages(['stock' => 'Total stock exceeds the supported inventory limit.']);
-        }
-        DB::table('products')->where('product_id', $product)->update(['stock' => $total]);
+        DB::transaction(function () use ($product) {
+            // Current locking reads avoid a stale repeatable-read snapshot established by an outer transaction.
+            DB::table('products')->where('product_id', $product)->lockForUpdate()->first();
+            // Includes inactive variants: disabling a listing never destroys physical inventory.
+            $total = DB::table('product_variants')->where('product_id', $product)->orderBy('variant_id')->lockForUpdate()->get(['stock'])->sum('stock');
+            if ($total > 2147483647) {
+                throw ValidationException::withMessages(['stock' => 'Total stock exceeds the supported inventory limit.']);
+            }
+            DB::table('products')->where('product_id', $product)->update(['stock' => $total]);
+        }, 5);
     }
 }

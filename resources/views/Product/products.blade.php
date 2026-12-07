@@ -29,33 +29,44 @@
             <div class="create-btn py-2">
                 <a href="{{ route('products.create') }}" class="btn btn-light">Create Product</a>
             </div>
+            <div class="mb-3" style="max-width:220px"><label class="form-label" for="product-status-filter">Product status</label><select id="product-status-filter" class="form-select"><option value="">All statuses</option><option value="Active">Active</option><option value="Inactive">Inactive</option></select></div>
 
             <div class="row flex justify-content-center">
                 <div class="col-12">
                     <div class="card">
                         <div class="card-body">
 
-                            <table id="datatable" class="table table-bordered dt-responsive  nowrap w-100">
+                            <div class="table-responsive"><table id="datatable" class="table table-bordered w-100">
                                 <thead>
                                     <tr class="text-center">
                                         <th class="text-center">#</th>
-                                        <th class="text-start">Name</th>
-                                        <th class="text-center">Category</th>
-                                        <th class="text-center">S Rate</th>
-                                        <th class="text-center">GST</th>
-                                        <th class="text-center">Weight</th>
+                                        <th class="text-start">Product / style</th>
+                                        <th class="text-center">Category / brand</th>
+                                        <th class="text-center">Colours / sizes</th>
+                                        <th class="text-center">Variants</th>
+                                        <th class="text-center">Retail price</th>
+                                        <th class="text-center">Available stock</th>
                                         <th class="text-center">Status</th>
                                         <th class="text-center">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     @foreach ($products as $product)
+                                    @php
+                                        $activeVariants = $product->variants->where('status', true);
+                                        $sellable = $product->variant_inventory ? $activeVariants->sum('stock') : $product->stock;
+                                        $available = $product->status ? $sellable : 0;
+                                        $low = $product->variant_inventory ? $activeVariants->contains(fn($v) => $v->stock <= $v->minimum_stock) : $product->stock <= $product->minimum_stock;
+                                        $prices = $product->variant_inventory && $activeVariants->isNotEmpty() ? $activeVariants->map(fn($v) => $v->retail ?? $product->retail ?? $product->mrp) : collect([$product->retail ?? $product->mrp]);
+                                        $minPrice = $prices->min(); $maxPrice = $prices->max();
+                                    @endphp
                                     <tr class="text-center align-middle">
                                         <td>{{ $loop->iteration }}</td>
                                         <td class="text-start" style="cursor: pointer;"><span
                                                 class="btnShowProductDetails hover-color"
                                                 title="Click to view product details"
-                                                data-id="{{ $product->product_id }}">{{ $product->product_name }}</span>
+                                                data-id="{{ $product->product_id }}">@if($product->primaryImage)<img src="{{ $product->primaryImage->image_url }}" alt="" width="42" height="52" class="rounded me-2" style="object-fit:cover">@endif{{ $product->product_name }}</span>
+                                            <div class="text-muted small">{{ $product->style_code ?: 'Legacy product' }}</div>
                                             <span
                                                 class="d-flex align-items-center p-0 justify-content-center spinner{{ $product->product_id }} d-none"
                                                 style="width:30px; height:30px;">
@@ -74,12 +85,11 @@
                                                         data-id="{{ $product->product_id }}">
                                         <i class="fas fa-eye"></i>
                                         </button> --}}
-                                        <td>{{ $product->category->categ_name ?? '' }}</td>
-                                        <td>{{ $product->special_price ? '₹ ' . $product->special_price : '0.00' }}
-                                        </td>
-                                        <td>{{ $product->taxSchedule->tax_name ?? '' }}</td>
-                                        <td>{{ $product->weight ? $product->weight->weight_name . ' ' . $product->unit?->unit_name : '' }}
-                                        </td>
+                                        <td>{{ $product->category->categ_name ?? '—' }}<br><span class="text-muted">{{ $product->brand->brand_name ?? '—' }}</span></td>
+                                        <td>{{ $activeVariants->pluck('colour.name')->filter()->unique()->join(', ') ?: '—' }}<br><span class="text-muted">{{ $activeVariants->pluck('size.size_name')->filter()->unique()->join(', ') ?: '—' }}</span></td>
+                                        <td>{{ $product->variant_inventory ? $product->variants->count() : 'Legacy' }}</td>
+                                        <td>₹ {{ number_format((float) $minPrice, 2) }}@if($minPrice != $maxPrice) – ₹ {{ number_format((float) $maxPrice, 2) }}@endif<small class="d-block text-muted">before offers</small></td>
+                                        <td class="product-availability" data-sellable="{{ $sellable }}" data-low="{{ $low ? 1 : 0 }}"><span>{{ $available }}</span><small class="d-block {{ $available == 0 ? 'text-danger' : ($low ? 'text-warning' : 'text-muted') }}">{{ $available == 0 ? 'Out of stock' : ($low ? 'Low stock' : 'In stock') }}</small></td>
                                         <td>
                                             <div class="form-check form-switch d-flex justify-content-center">
                                                 <input class="form-check-input switchStatus text-center"
@@ -88,6 +98,7 @@
                                                     data-url="{{ route('products.update.status', $product->product_id) }}"
                                                     name="switchStatus" style="font-size: 1.1rem"
                                                     {{ $product->status == 1 ? 'checked' : '' }}>
+                                                <span class="visually-hidden">{{ $product->status ? 'Active' : 'Inactive' }}</span>
                                             </div>
                                         </td>
                                         <td class="text-center row gap-2 justify-content-center">
@@ -143,7 +154,7 @@
                                     </tr>
                                     @endforeach
                                 </tbody>
-                            </table>
+                            </table></div>
                         </div>
                     </div>
                 </div> <!-- end col -->
@@ -161,4 +172,5 @@
 @push('page-scripts')
 <script src="{{ asset('assets/js/toggleStatus.js') }}"></script>
 <script src="{{ asset('assets/js/productPage.js') }}"></script>
+<script>$(function () { $('#product-status-filter').on('change', function () { $('#datatable').DataTable().column(7).search(this.value ? '^\\s*' + this.value + '\\s*$' : '', true, false).draw(); }); });</script>
 @endpush

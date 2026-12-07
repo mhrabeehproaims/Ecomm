@@ -33,7 +33,8 @@ final class ProductService
                 }
                 foreach (array_merge(array_keys(\App\Models\ClothingMaster::PRODUCT_FIELDS), ['style_code', 'slug', 'status', 'size_chart_id', 'material_composition', 'care_instructions', 'country_of_origin', 'manufacturer_information', 'clothing_specs', 'package_dimensions', 'meta_title', 'meta_description', 'canonical_url']) as $field) {
                     if (array_key_exists($field, $data)) {
-                        $product->{$field} = $data[$field];
+                        $product->{$field} = $existing && in_array($field, ['clothing_specs', 'package_dimensions'], true) && is_array($data[$field])
+                            ? array_replace($product->{$field} ?? [], $data[$field]) : $data[$field];
                     }
                 }
                 if (! $existing) {

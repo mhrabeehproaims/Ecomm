@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\DB;
 
 DB::statement('SET SESSION innodb_lock_wait_timeout=5');
 [$script, $barrier, $mode, $customer, $reference, $key] = $argv;
+if (getenv('STOREFRONT_RACE_READY')) {
+    file_put_contents($barrier.'.'.getmypid().'.ready', 'ready');
+}
 $deadline = microtime(true) + 10;
 while (! is_file($barrier) && microtime(true) < $deadline) {
     usleep(10000);
@@ -17,7 +20,75 @@ if (! is_file($barrier)) {
 }
 try {
     $service = app(App\Services\Storefront\CheckoutService::class);
-    if ($mode === 'place') {
+    if ($mode === 'snapshot-adjust') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        DB::transaction(function () use ($barrier, $reference, $data) {
+            DB::table('product_variants')->where('product_id', $reference)->get();
+            file_put_contents($barrier.'.snapshot', 'ready');
+            $deadline = microtime(true) + 15;
+            while (! is_file($barrier.'.continue') && microtime(true) < $deadline) {
+                usleep(10000);
+            }
+            if (! is_file($barrier.'.continue')) {
+                throw new RuntimeException('Snapshot synchronization timed out.');
+            }
+            app(App\Services\Catalogue\ProductInventoryService::class)->move((int) $reference, (int) $data['variant'], (int) $data['delta'], $data['key'], 'Snapshot race adjustment');
+        }, 5);
+        $result = [];
+    } elseif ($mode === 'timeout-rollback') {
+        DB::statement('SET SESSION innodb_lock_wait_timeout=2');
+        try {
+            DB::transaction(function () use ($customer, $reference) {
+                DB::table('customers')->where('customer_id', $customer)->update(['first_name' => 'Must roll back']);
+                DB::table('products')->where('product_id', $reference)->lockForUpdate()->first();
+            });
+            $result = ['timed_out' => false];
+        } catch (Illuminate\Database\QueryException $e) {
+            if (($e->errorInfo[1] ?? null) !== 1205) {
+                throw $e;
+            }
+            $result = ['timed_out' => true];
+        }
+    } elseif ($mode === 'legacy-refund' || $mode === 'legacy-replacement') {
+        $request = Illuminate\Http\Request::create('/update-return-status/'.$reference, 'PUT', ['status' => $mode === 'legacy-refund' ? 'refunded' : 'replaced']);
+        $response = app(App\Http\Controllers\SalesReturnController::class)->update_status((int) $reference, $request);
+        $result = ['http_status' => $response->getStatusCode()];
+    } elseif ($mode === 'aggregate-multi') {
+        $ids = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        sort($ids, SORT_NUMERIC);
+        DB::transaction(function () use ($ids) {
+            foreach ($ids as $id) {
+                app(App\Services\Catalogue\ProductInventoryService::class)->aggregate((int) $id);
+            }
+        }, 5);
+        $result = [];
+    } elseif ($mode === 'aggregate') {
+        app(App\Services\Catalogue\ProductInventoryService::class)->aggregate((int) $reference);
+        $result = [];
+    } elseif ($mode === 'deactivate-product') {
+        app(App\Http\Controllers\ProductController::class)->destroy(App\Models\Product::findOrFail($reference));
+        $result = [];
+    } elseif ($mode === 'edit-product') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        $request = new class($data) extends Illuminate\Foundation\Http\FormRequest
+        {
+            public function __construct(private array $fixture)
+            {
+                parent::__construct();
+            }
+
+            public function validated($key = null, $default = null)
+            {
+                return data_get($this->fixture, $key, $default);
+            }
+        };
+        app(App\Services\Catalogue\ProductService::class)->save($request, App\Models\Product::findOrFail($reference));
+        $result = [];
+    } elseif ($mode === 'adjust') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        app(App\Services\Catalogue\ProductInventoryService::class)->move((int) $reference, (int) $data['variant'], (int) $data['delta'], $data['key'], 'Isolated race adjustment');
+        $result = [];
+    } elseif ($mode === 'place') {
         $result = $service->place((int) $customer, $reference, $key);
     } elseif ($mode === 'release') {
         $service->release((int) $customer, (int) $reference, true);
@@ -45,7 +116,7 @@ try {
         $app->instance(App\Services\Storefront\PaymentGateway::class, $fake);
         $result = app(App\Services\Storefront\PaymentService::class)->verify($attempt, 'pay_MySql'.$reference, 'concurrency-test');
     }
-    echo json_encode(['ok' => true, 'order_id' => $result['order_id'] ?? null]), PHP_EOL;
+    echo json_encode(['ok' => true, 'order_id' => $result['order_id'] ?? null, 'timed_out' => $result['timed_out'] ?? null, 'http_status' => $result['http_status'] ?? null]), PHP_EOL;
 } catch (Illuminate\Validation\ValidationException $e) {
     echo json_encode(['ok' => false, 'status' => 422, 'message' => $e->getMessage()]), PHP_EOL;
 } catch (Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {

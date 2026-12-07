@@ -9,8 +9,15 @@ class ProductImage extends Model
 {
     // use Cachable;
     protected $primaryKey = 'image_id';
+
     protected $fillable = ['product_id', 'image_path', 'is_primary', 'colour_id', 'display_order', 'alt_text'];
+
     protected $appends = ['image_url'];
+
+    public function colour()
+    {
+        return $this->belongsTo(Colour::class, 'colour_id');
+    }
 
     public function getImageUrlAttribute()
     {
@@ -24,6 +31,7 @@ class ProductImage extends Model
         if (str_starts_with($path, 'storage/')) {
             $path = substr($path, 8);
         }
-        return asset('storage/' . $path);
+
+        return asset('storage/'.$path);
     }
 }

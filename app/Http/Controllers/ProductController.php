@@ -20,7 +20,7 @@ class ProductController extends Controller
 {
     public function index()
     {
-        $products = Product::orderBy('product_id', 'desc')->get();
+        $products = Product::with(['category', 'brand', 'primaryImage', 'variants.colour', 'variants.size'])->orderBy('product_id', 'desc')->get();
 
         return view('Product.products', ['products' => $products]);
     }
@@ -32,10 +32,16 @@ class ProductController extends Controller
 
     private function formData(?Product $product = null): array
     {
+        $masters = \App\Models\ClothingMaster::active()->get();
+        if ($product) {
+            $existingIds = collect(array_keys(\App\Models\ClothingMaster::PRODUCT_FIELDS))->map(fn ($field) => $product->{$field})->filter()->all();
+            $masters = $masters->merge(\App\Models\ClothingMaster::whereIn('id', $existingIds)->where('status', false)->get());
+        }
+
         return ['product' => $product, 'categories' => Category::active()->get(), 'subcategories' => SubCategory::active()->get(),
             'brands' => Brand::active()->get(), 'package_types' => PackagingType::active()->get(), 'sizes' => Size::active()->orderBy('display_order')->get(),
             'units' => Unit::active()->get(), 'taxSchedules' => Tax::active()->get(), 'weights' => weight::active()->get(),
-            'masters' => \App\Models\ClothingMaster::active()->get()->groupBy('kind'), 'sizeCharts' => \App\Models\SizeChart::where('status', 1)->get()];
+            'masters' => $masters->groupBy('kind'), 'sizeCharts' => \App\Models\SizeChart::where('status', 1)->when($product?->size_chart_id, fn ($q) => $q->orWhere('id', $product->size_chart_id))->get()];
     }
 
     public function getSubcategories($categoryId)
@@ -154,7 +160,7 @@ class ProductController extends Controller
 
     public function edit(Product $product)
     {
-        $product->load(['images', 'descriptionImages', 'variants.colour', 'variants.size']);
+        $product->load(['images.colour', 'descriptionImages', 'variants.colour', 'variants.size']);
 
         return view('Product.edit', $this->formData($product));
     }
