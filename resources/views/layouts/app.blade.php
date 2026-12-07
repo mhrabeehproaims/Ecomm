@@ -151,9 +151,12 @@
                             <a class="dropdown-item" href="{{ route('admin.profile') }}"><i
                                     class="bx bx-user font-size-16 align-middle me-1"></i> <span
                                     key="t-profile">Profile</span></a>
-                            <a class="dropdown-item text-danger" href="{{ route('logout') }}"><i
-                                    class="bx bx-power-off font-size-16 align-middle me-1 text-danger"></i> <span
-                                    key="t-logout">Logout</span></a>
+                            <form method="POST" action="{{ route('logout') }}" class="m-0">
+                                @csrf
+                                <button type="submit" class="dropdown-item text-danger"><i
+                                        class="bx bx-power-off font-size-16 align-middle me-1 text-danger"></i> <span
+                                        key="t-logout">Logout</span></button>
+                            </form>
                         </div>
                     </div>
                 </div>
@@ -234,37 +237,51 @@
                         </ul></li>
                         @endcan
 
+                        @canany(['manage-orders', 'view-returns', 'manage-policies', 'manage-delivery'])
                         <li>
                             <a href="javascript: void(0);" class="has-arrow waves-effect">
                                 <i class="bx bx-receipt"></i>
                                 <span key="t-ecommerce">Orders</span>
                             </a>
                             <ul class="sub-menu" aria-expanded="false">
+                                @can('manage-orders')
                                 <li><a href="{{ route('orders.index') }}" key="t-orders">Orders</a></li>
+                                @endcan
+                                @can('view-returns')
                                 <li><a href="{{ route('sales-return.index') }}" key="t-orders">Sales Returns</a></li>
+                                @endcan
+                                @can('manage-policies')
                                 <li>
                                     <a href="{{ route('policies.index') }}" class="">
                                         <span key="t-dashboards">Return Policy</span>
                                     </a>
                                 </li>
+                                @endcan
+                                @can('manage-delivery')
                                 <li>
                                     <a href="{{ route('delivery_partners.index') }}" class="">
                                         <span key="t-dashboards">Courier Services</span>
                                     </a>
                                 </li>
+                                @endcan
+                                @can('manage-orders')
                                 <li>
                                     <a href="{{ route('orders.today_deliveries') }}" class="">
                                         <span key="t-dashboards">Today's Deliveries</span>
                                     </a>
                                 </li>
+                                @endcan
                             </ul>
                         </li>
+                        @endcanany
+                        @canany(['manage-catalogue', 'manage-inventory'])
                         <li>
                             <a href="javascript: void(0);" class="has-arrow waves-effect">
                                 <i class="bx bx-store"></i>
                                 <span key="t-ecommerce">Products</span>
                             </a>
                             <ul class="sub-menu" aria-expanded="false">
+                                @can('manage-catalogue')
                                 <li><a href="{{ route('categories.index') }}" key="t-products">Categories</a></li>
                                 <li><a href="{{ route('sub-categories.index') }}" key="t-products">Sub-Categories</a>
                                 </li>
@@ -274,20 +291,27 @@
                                 <li><a href="{{ route('sizes.index') }}" key="t-products">Size</a></li>
                                 {{-- <li><a href="{{ route('weight.index') }}" key="t-products">Weight</a></li> --}}
                                 <li><a href="{{ route('tax-master.index') }}" key="t-products">Tax Master</a></li>
+                                @endcan
+                                @can('manage-inventory')
                                 <li>
                                     <a href="{{ route('stocks.index') }}" class="">
                                         <span key="t-dashboards">Product Stock</span>
                                     </a>
                                 </li>
+                                @endcan
+                                @can('manage-catalogue')
                                 <li>
                                     <a href="{{ route('featured-products.index') }}" class="">
                                         <span key="t-dashboards">Featured Products</span>
                                     </a>
                                 </li>
                                 <li><a href="{{ route('products.index') }}" key="t-products">Products</a></li>
+                                @endcan
                             </ul>
                         </li>
+                        @endcanany
 
+                        @can('manage-customers')
                         <li>
                             <a href="javascript: void(0);" class="has-arrow waves-effect">
                                 <i class="bx bxs-user-detail"></i>
@@ -314,51 +338,64 @@
                                 </li>
                             </ul>
                         </li>
+                        @endcan
+                        @canany(['manage-coupons', 'manage-content', 'manage-offers'])
                         <li>
                             <a href="javascript: void(0);" class="has-arrow waves-effect">
                                 <i class="bx bx-calendar"></i>
                                 <span key="t-ecommerce">Contents & Offers</span>
                             </a>
                             <ul class="sub-menu" aria-expanded="false">
+                                @can('manage-coupons')
                                 <li>
                                     <a href="{{ route('coupons.index') }}" class="">
                                         <i class="bx bx-calendar"></i>
                                         <span key="t-dashboards">Coupon</span>
                                     </a>
                                 </li>
+                                @endcan
+                                @can('manage-content')
                                 <li>
                                     <a href="{{ route('banner.index') }}" class="">
                                         <i class="bx bx-calendar"></i>
                                         <span key="t-dashboards">Banner</span>
                                     </a>
                                 </li>
+                                @endcan
+                                @can('manage-offers')
                                 <li>
                                     <a href="{{ route('offers.index') }}" class="">
                                         <i class="bx bx-calendar"></i>
                                         <span key="t-dashboards">Offer Zone</span>
                                     </a>
                                 </li>
+                                @endcan
                             </ul>
                         </li>
+                        @endcanany
 
+                        @can('view-analytics')
                         <li>
                             <a href="{{ route('admin.analytics') }}" class="">
                                 <i class="bx bx-detail"></i>
                                 <span key="t-dashboards">Analytics</span>
                             </a>
                         </li>
+                        @endcan
                         <li>
                             <a href="https://www.vanthara.com" class="" target="_blank">
                                 <i class="bx bx-store"></i>
                                 <span key="t-dashboards">Go to Store</span>
                             </a>
                         </li>
+                        @can('manage-notifications')
                         <li>
                             <a href="{{ route('notification.index') }}" class="">
                                 <i class="bx bx-chat"></i>
                                 <span key="t-dashboards">Notifications</span>
                             </a>
                         </li>
+                        @endcan
                     </ul>
                 </div>
                 <!-- Sidebar -->

@@ -9,9 +9,11 @@ final class FinancialOperations
 {
     public function run(int $limit = 100): array
     {
-        CheckoutAccess::assertEnabled();
-        $result = ['expired_reviewed' => 0, 'webhooks_processed' => 0, 'payments_reviewed' => 0, 'outbox_dispatched' => 0, 'errors' => 0];
-        [$result['expired_reviewed'], $result['errors']] = $this->expireReserved($limit);
+        CheckoutAccess::assertCleanupEnabled();
+        $result = ['expired_reviewed' => 0, 'exchange_expired_reviewed' => 0, 'webhooks_processed' => 0, 'payments_reviewed' => 0, 'outbox_dispatched' => 0, 'errors' => 0];
+        [$result['expired_reviewed'], $checkoutErrors] = $this->expireReserved($limit);
+        [$result['exchange_expired_reviewed'], $exchangeErrors] = $this->expireExchangeReservations($limit);
+        $result['errors'] += $checkoutErrors + $exchangeErrors;
         try {
             $result['outbox_dispatched'] = app(Outbox::class)->dispatch();
         } catch (\Throwable $error) {
@@ -77,7 +79,7 @@ final class FinancialOperations
 
     public function expireReserved(int $limit = 100): array
     {
-        CheckoutAccess::assertEnabled();
+        CheckoutAccess::assertCleanupEnabled();
         $done = 0;
         $errors = 0;
         $rows = DB::table('storefront_checkouts')->where('state', 'reserved')->where('expires_at', '<=', now())
@@ -93,6 +95,49 @@ final class FinancialOperations
                 }
                 DB::table('storefront_checkouts')->where('order_id', $row->order_id)->update(['next_expiry_attempt_at' => now()->addMinutes(5)]);
                 OperationalAlert::record('reservation_expiry', (string) $row->order_id);
+                $errors++;
+            }
+        }
+
+        return [$done, $errors];
+    }
+
+    public function expireExchangeReservations(int $limit = 100): array
+    {
+        CheckoutAccess::assertCleanupEnabled();
+        $done = 0;
+        $errors = 0;
+        $returnIds = DB::table('storefront_replacement_reservations')
+            ->where('state', 'reserved')
+            ->where('expires_at', '<=', now())
+            ->where(fn ($q) => $q->whereNull('next_expiry_attempt_at')->orWhere('next_expiry_attempt_at', '<=', now()))
+            ->orderBy('expires_at')
+            ->limit($limit)
+            ->pluck('sales_return_id')
+            ->unique()
+            ->values();
+
+        foreach ($returnIds as $returnId) {
+            try {
+                $res = app(ReplacementService::class)->releaseExpiredReservation((int) $returnId, null);
+                OperationalAlert::resolve('exchange_reservation_expiry', (string) $returnId);
+                if (($res['released_count'] ?? 0) > 0) {
+                    \Illuminate\Support\Facades\Log::info('Expired exchange reservation released', ['return_id' => (int) $returnId, 'released_count' => $res['released_count']]);
+                    $done++;
+                }
+            } catch (\Throwable $error) {
+                $stillReserved = DB::table('storefront_replacement_reservations')
+                    ->where('sales_return_id', $returnId)
+                    ->where('state', 'reserved')
+                    ->exists();
+                if (! $stillReserved) {
+                    continue;
+                }
+                DB::table('storefront_replacement_reservations')
+                    ->where('sales_return_id', $returnId)
+                    ->where('state', 'reserved')
+                    ->update(['next_expiry_attempt_at' => now()->addMinutes(5), 'updated_at' => now()]);
+                OperationalAlert::record('exchange_reservation_expiry', (string) $returnId);
                 $errors++;
             }
         }

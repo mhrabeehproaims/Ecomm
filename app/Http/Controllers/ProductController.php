@@ -69,6 +69,7 @@ class ProductController extends Controller
 
     public function getOfferProducts(Request $request)
     {
+        abort_unless(\Illuminate\Support\Facades\Gate::any(['manage-offers', 'manage-catalogue']), 403);
         $categoryIds = array_filter($request->categories ?? []);
         $subcategoryIds = array_filter($request->subcategories ?? []);
         $brandIds = array_filter($request->brands ?? []);

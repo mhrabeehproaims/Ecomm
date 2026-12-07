@@ -59,7 +59,7 @@
                                                     <div class="form-check form-switch d-flex justify-content-center">
                                                         <input class="form-check-input switchStatus text-center"
                                                             type="checkbox" role="switch" data-id="{{ $tax->tax_id }}"
-                                                            data-url="{{ route('tax-master.edit', $tax->tax_id) }}"
+                                                            data-url="{{ route('tax-master.update.status', $tax->tax_id) }}"
                                                             name="switchStatus" style="font-size: 1.1rem"
                                                             {{ $tax->status == 1 ? 'checked' : '' }}>
                                                     </div>

@@ -14,6 +14,13 @@ Artisan::command('storefront:expire-reservations', function () {
     return $errors ? 1 : 0;
 })->purpose('Release expired local/test storefront reservations exactly once');
 
+Artisan::command('storefront:expire-exchange-reservations', function () {
+    [$done, $errors] = app(\App\Services\Storefront\FinancialOperations::class)->expireExchangeReservations();
+    $this->line(json_encode(['exchange_expired_reviewed' => $done, 'errors' => $errors]));
+
+    return $errors ? 1 : 0;
+})->purpose('Release expired local/test replacement exchange reservations exactly once');
+
 Artisan::command('storefront:reconcile-payment {order}', function () {
     $this->line(json_encode(app(\App\Services\Storefront\PaymentService::class)->reconcile((int) $this->argument('order'))));
 })->purpose('Reconcile a test provider order without creating another payment');
@@ -47,7 +54,11 @@ Artisan::command('storefront:financial-status', function () {
 
 \Illuminate\Support\Facades\Schedule::command('storefront:financial-maintenance')->everyMinute()->withoutOverlapping(10)
     ->preventOverlapsUsing((new \Illuminate\Console\Scheduling\CacheEventMutex(app('cache')))->useStore('database'))
-    ->when(fn () => \App\Services\Storefront\CheckoutAccess::enabled());
+    ->when(fn () => \App\Services\Storefront\CheckoutAccess::cleanupEnabled());
+
+\Illuminate\Support\Facades\Schedule::command('storefront:expire-exchange-reservations')->everyMinute()->withoutOverlapping(10)
+    ->preventOverlapsUsing((new \Illuminate\Console\Scheduling\CacheEventMutex(app('cache')))->useStore('database'))
+    ->when(fn () => \App\Services\Storefront\CheckoutAccess::cleanupEnabled());
 
 Artisan::command('storefront:refund-late-capture {order}', function () {
     $this->line(json_encode(app(\App\Services\Storefront\RefundService::class)->lateCapture((int) $this->argument('order'))));

@@ -22,7 +22,7 @@
                         <select name="statusSelect" id="statusSelect" class="form-select">
                             <option value="requested">Requested</option>
                             <option value="accepted">Accepted</option>
-                            {{-- <option value="rejected">Rejected</option> --}}
+                            <option value="rejected">Rejected</option>
                             <option value="picked_up">Picked_up</option>
                             <option value="collected">Collected</option>
                             <option value="refunded">Refunded</option>

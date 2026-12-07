@@ -18,7 +18,7 @@ export function parseCustomerCart(data: unknown): CartItem[] {
   if (parsed.data.some(item => !item.product)) throw new CustomerError(409, 'A product in your bag is no longer available. Please contact support.');
   return parsed.data.map(item => {
     const p = item.product!;
-    return { id: item.cart_id, productId: p.encrypted_product_id, publicId:p.public_id, variantId:item.variant_id, sku:item.variant?.sku, size:item.variant?.size, colour:item.variant?.colour, name: p.product_name, quantity: item.quantity, stock: p.stock, price: productPrice({ ...p, product_id: p.encrypted_product_id, primary_image: p.primary_image?.image_path }), image: mediaUrl(apiOrigin, p.primary_image?.image_path) };
+    return { id: item.cart_id, productId: p.encrypted_product_id, publicId:p.public_id, variantId:item.variant_id, sku:item.variant?.sku, size:item.variant?.size, colour:item.variant?.colour, name: p.product_name, quantity: item.quantity, stock: item.variant ? item.variant.stock : p.stock, price: productPrice({ ...p, product_id: p.encrypted_product_id, primary_image: p.primary_image?.image_path }), image: mediaUrl(apiOrigin, p.primary_image?.image_path) };
   });
 }
 export function estimatedSubtotal(items: CartItem[]) {

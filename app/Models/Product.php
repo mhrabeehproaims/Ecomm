@@ -19,16 +19,65 @@ class Product extends Model
 
     protected $casts = ['variant_inventory' => 'boolean', 'clothing_specs' => 'array', 'package_dimensions' => 'array'];
 
-    public function variants() { return $this->hasMany(ProductVariant::class, 'product_id', 'product_id')->orderBy('variant_id'); }
-    public function sizeChart() { return $this->belongsTo(SizeChart::class); }
-    public function fabric() { return $this->belongsTo(ClothingMaster::class, 'fabric_id'); }
-    public function pattern() { return $this->belongsTo(ClothingMaster::class, 'pattern_id'); }
-    public function fitType() { return $this->belongsTo(ClothingMaster::class, 'fit_type_id'); }
-    public function sleeveType() { return $this->belongsTo(ClothingMaster::class, 'sleeve_type_id'); }
-    public function neckType() { return $this->belongsTo(ClothingMaster::class, 'neck_type_id'); }
-    public function occasion() { return $this->belongsTo(ClothingMaster::class, 'occasion_id'); }
-    public function targetGroup() { return $this->belongsTo(ClothingMaster::class, 'target_group_id'); }
-    public function sizeGroup() { return $this->belongsTo(ClothingMaster::class, 'size_group_id'); }
+    private bool $offerResolved = false;
+
+    private ?OfferZone $resolvedOffer = null;
+
+    public function setResolvedOffer(?OfferZone $offer): void
+    {
+        $this->resolvedOffer = $offer;
+        $this->offerResolved = true;
+    }
+
+    public function variants()
+    {
+        return $this->hasMany(ProductVariant::class, 'product_id', 'product_id')->orderBy('variant_id');
+    }
+
+    public function sizeChart()
+    {
+        return $this->belongsTo(SizeChart::class);
+    }
+
+    public function fabric()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'fabric_id');
+    }
+
+    public function pattern()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'pattern_id');
+    }
+
+    public function fitType()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'fit_type_id');
+    }
+
+    public function sleeveType()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'sleeve_type_id');
+    }
+
+    public function neckType()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'neck_type_id');
+    }
+
+    public function occasion()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'occasion_id');
+    }
+
+    public function targetGroup()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'target_group_id');
+    }
+
+    public function sizeGroup()
+    {
+        return $this->belongsTo(ClothingMaster::class, 'size_group_id');
+    }
 
     public function images()
     {
@@ -224,12 +273,17 @@ class Product extends Model
 
     public function getOfferAttribute()
     {
-        return OfferZone::select()
-            ->where('status', 1)
-            ->where('start_date', '<=', now())
-            ->where('end_date', '>=', now())
-            ->whereJsonContains('applicable_product_ids', (string) $this->product_id)
-            ->first();
+        if (! $this->offerResolved) {
+            $this->resolvedOffer = OfferZone::select()
+                ->where('status', 1)
+                ->where('start_date', '<=', now())
+                ->where('end_date', '>=', now())
+                ->whereJsonContains('applicable_product_ids', (string) $this->product_id)
+                ->first();
+            $this->offerResolved = true;
+        }
+
+        return $this->resolvedOffer;
     }
 
     public function getOfferPriceAttribute()

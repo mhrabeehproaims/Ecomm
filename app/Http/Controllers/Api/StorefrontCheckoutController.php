@@ -16,9 +16,13 @@ final class StorefrontCheckoutController extends Controller
 {
     public function capabilities()
     {
-        return response()->json(['checkoutEnabled' => CheckoutAccess::enabled(), 'testMode' => true,
+        return response()->json([
+            'checkoutEnabled' => CheckoutAccess::enabled(),
+            'testMode' => true,
             'paymentTestConfigured' => str_starts_with(config('storefront.razorpay_key', ''), 'rzp_test_') && strlen(config('storefront.razorpay_secret', '')) >= 8,
-            'codEnabled' => (bool) config('storefront.cod_enabled', false)]);
+            'codEnabled' => (bool) config('storefront.cod_enabled', false),
+            'variantExchangeEnabled' => CheckoutAccess::enabled() && (bool) config('storefront.variant_exchange_enabled', false),
+        ]);
     }
 
     public function quote(Request $request, CheckoutService $service)
@@ -54,7 +58,25 @@ final class StorefrontCheckoutController extends Controller
 
     public function history(Request $request)
     {
-        $orders = Order::disableCache()->with(['items.product.primaryImage', 'items.returned.salesReturn', 'invoice'])->where('customer_id', $request->user()->customer_id)->latest()->get();
+        $orders = Order::disableCache()->with([
+            'items.product.primaryImage',
+            'items.product.category',
+            'items.product.subCategory',
+            'items.returned.salesReturn',
+            'items.returned.replacementVariant.colour',
+            'items.returned.replacementVariant.size',
+            'items.returned.reservation',
+            'invoice',
+        ])->where('customer_id', $request->user()->customer_id)->latest()->get();
+
+        $hasCheckouts = $orders->isNotEmpty() && \Illuminate\Support\Facades\Schema::hasTable('storefront_checkouts');
+        $checkouts = $hasCheckouts
+            ? DB::table('storefront_checkouts')->whereIn('order_id', $orders->pluck('order_id')->all())->get()->keyBy('order_id')
+            : collect();
+        $orders->each(function ($order) use ($checkouts) {
+            $order->setAttribute('_checkout_checked', true);
+            $order->setAttribute('_prefetched_checkout', $checkouts->get($order->order_id));
+        });
 
         return response()->json(['status' => 'success', 'data' => OrderHistoryResource::collection($orders), 'product_image_path' => url('/storage').'/']);
     }

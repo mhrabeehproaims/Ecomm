@@ -96,6 +96,38 @@ try {
     } elseif ($mode === 'replace') {
         app(App\Services\Storefront\ReturnService::class)->transition((int) $reference, 'replaced');
         $result = ['order_id' => DB::table('sales_returns')->where('return_id', $reference)->value('reissued_order_id')];
+    } elseif ($mode === 'exchange-approve') {
+        $res = app(App\Services\Storefront\ReplacementService::class)->approveAndReserve((int) $reference, (int) $customer, $key ?: null);
+        $result = ['duplicate' => $res['duplicate'] ?? false];
+    } elseif ($mode === 'exchange-cancel') {
+        $res = app(App\Services\Storefront\ReplacementService::class)->cancelExchange((int) $reference, (int) $customer, 'Concurrent cancel', $key ?: null);
+        $result = ['duplicate' => $res['duplicate'] ?? false];
+    } elseif ($mode === 'exchange-expire') {
+        $res = app(App\Services\Storefront\ReplacementService::class)->releaseExpiredReservation((int) $reference, (int) $customer);
+        $result = ['duplicate' => $res['duplicate'] ?? false];
+    } elseif ($mode === 'exchange-expire-batch') {
+        [$done, $errors] = app(App\Services\Storefront\FinancialOperations::class)->expireExchangeReservations(50);
+        $result = ['expired' => $done, 'errors' => $errors];
+    } elseif ($mode === 'return-inspect') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        $res = app(App\Services\Storefront\ReturnDispositionService::class)->recordInspection((int) $reference, (int) $customer, $data);
+        $result = ['duplicate' => $res['duplicate'] ?? false];
+    } elseif ($mode === 'exchange-request') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        $id = app(App\Services\Storefront\ReturnService::class)->request((int) $customer, $data);
+        $result = ['order_id' => $id];
+    } elseif ($mode === 'return-restock') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        $res = app(App\Services\Storefront\ReturnDispositionService::class)->restockSellable((int) $reference, (int) $customer, $data);
+        $result = ['duplicate' => $res['duplicate'] ?? false];
+    } elseif ($mode === 'deactivate-variant') {
+        $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
+        DB::transaction(function () use ($reference, $data) {
+            DB::table('products')->where('product_id', (int) $reference)->lockForUpdate()->first();
+            DB::table('product_variants')->where('product_id', (int) $reference)->where('variant_id', (int) $data['variant'])->lockForUpdate()->update(['status' => 0, 'updated_at' => now()]);
+            app(App\Services\Catalogue\ProductInventoryService::class)->aggregate((int) $reference);
+        }, 5);
+        $result = [];
     } elseif ($mode === 'refund-observe') {
         $attempt = DB::table('storefront_payment_attempts')->where('order_id', $reference)->first();
         $data = json_decode($key, true, flags: JSON_THROW_ON_ERROR);
@@ -116,7 +148,7 @@ try {
         $app->instance(App\Services\Storefront\PaymentGateway::class, $fake);
         $result = app(App\Services\Storefront\PaymentService::class)->verify($attempt, 'pay_MySql'.$reference, 'concurrency-test');
     }
-    echo json_encode(['ok' => true, 'order_id' => $result['order_id'] ?? null, 'timed_out' => $result['timed_out'] ?? null, 'http_status' => $result['http_status'] ?? null]), PHP_EOL;
+    echo json_encode(['ok' => true, 'order_id' => $result['order_id'] ?? null, 'duplicate' => $result['duplicate'] ?? null, 'timed_out' => $result['timed_out'] ?? null, 'http_status' => $result['http_status'] ?? null]), PHP_EOL;
 } catch (Illuminate\Validation\ValidationException $e) {
     echo json_encode(['ok' => false, 'status' => 422, 'message' => $e->getMessage()]), PHP_EOL;
 } catch (Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {

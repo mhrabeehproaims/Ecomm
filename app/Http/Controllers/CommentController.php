@@ -5,16 +5,22 @@ namespace App\Http\Controllers;
 use App\Models\Comment;
 use App\Models\OrderItem;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class CommentController extends Controller
 {
-    public function show($orderItemId)
+    public function show(Request $request, $orderItemId)
     {
-       $comments = Comment::where('order_item_id', $orderItemId)
-    ->whereNull('parent_id')
-    ->with('customer', 'replies.customer')
-    ->get();
+        $orderItem = OrderItem::with('order')->findOrFail($orderItemId);
+        abort_unless((int) $orderItem->order?->customer_id === (int) $request->user()?->customer_id, 403, 'Unauthorized');
 
+        $comments = Comment::where('order_item_id', $orderItemId)
+            ->whereNull('parent_id')
+            ->with([
+                'customer:customer_id,first_name,last_name,profile_pic',
+                'replies.customer:customer_id,first_name,last_name,profile_pic',
+            ])
+            ->get();
 
         return response()->json([
             'status' => true,
@@ -24,19 +30,16 @@ class CommentController extends Controller
 
     public function store(Request $request, $orderItemId)
     {
+        $orderItem = OrderItem::with('order')->findOrFail($orderItemId);
+        abort_unless((int) $orderItem->order?->customer_id === (int) $request->user()?->customer_id, 403, 'Unauthorized');
+
         $request->validate([
             'comment' => 'required|string|max:1000',
             'rating' => 'nullable|integer|min:1|max:5',
-            'parent_id' => 'nullable|exists:comments,comment_id',
+            'parent_id' => ['nullable', 'integer', Rule::exists('comments', 'comment_id')->where('order_item_id', $orderItem->order_item_id)],
         ]);
 
-        $orderItem = OrderItem::findOrFail($orderItemId);
-
-        if ($orderItem->order->customer_id !== $request->user()->customer_id && !$request->parent_id) {
-            return response()->json(['message' => 'Unauthorized'], 403);
-        }
-
-        $comment = Comment::create([
+        Comment::create([
             'customer_id' => $request->user()->customer_id,
             'order_item_id' => $orderItemId,
             'comment' => $request->comment,

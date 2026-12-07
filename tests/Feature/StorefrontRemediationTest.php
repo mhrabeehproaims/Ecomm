@@ -116,7 +116,7 @@ class StorefrontRemediationTest extends TestCase
         $response = $this->get('/download-invoice/'.$invoice->invoice_number.'.pdf')->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
         $this->get('/api/orders/'.$order['order_id'].'/documents/invoice')->assertOk();
-        $this->actingAs(User::factory()->create(), 'web')->get('/download-packing-slip/'.$invoice->invoice_number.'_packing_slip.pdf')->assertOk();
+        $this->actingAs(User::factory()->create()->forceFill(['manage_catalogue' => true]), 'web')->get('/download-packing-slip/'.$invoice->invoice_number.'_packing_slip.pdf')->assertOk();
         $this->get('/storage/Invoices/'.$invoice->invoice_number.'.pdf')->assertNotFound();
         $this->get('/storage/PackingSlips/'.$invoice->invoice_number.'_packing_slip.pdf')->assertNotFound();
         $output = base_path('storefront/artifacts/remediation/documents');
@@ -245,7 +245,7 @@ class StorefrontRemediationTest extends TestCase
     public function test_cod_collection_and_remittance_are_operator_evidence_based_and_idempotent(): void
     {
         $order = $this->order('cod');
-        $operator = User::factory()->create();
+        $operator = User::factory()->create()->forceFill(['manage_catalogue' => true]);
         $service = app(CodAccounting::class);
         DB::table('orders')->where('order_id', $order['order_id'])->update(['status' => 'delivered']);
         DB::table('order_status_logs')->insert(['order_id' => $order['order_id'], 'status' => 'delivered', 'changed_at' => now(), 'created_at' => now(), 'updated_at' => now()]);
@@ -409,8 +409,12 @@ class StorefrontRemediationTest extends TestCase
         } finally {
             foreach ($saved as $key => [$process, $environment, $server]) {
                 putenv($process === false ? $key : $key.'='.$process);
-                if ($environment !== null) { $_ENV[$key] = $environment; }
-                if ($server !== null) { $_SERVER[$key] = $server; }
+                if ($environment !== null) {
+                    $_ENV[$key] = $environment;
+                }
+                if ($server !== null) {
+                    $_SERVER[$key] = $server;
+                }
             }
         }
     }
@@ -476,7 +480,7 @@ class StorefrontRemediationTest extends TestCase
         DB::table('customers')->where('customer_id', $this->customer)->update(['email' => 'original@example.invalid']);
         $order = $this->order('cod');
         $carrier = DB::table('delivery_partners')->insertGetId(['partner_name' => 'Test assigned carrier', 'created_at' => now(), 'updated_at' => now()], 'partner_id');
-        $this->actingAs(User::factory()->create(), 'web');
+        $this->actingAs(User::factory()->create()->forceFill(['manage_catalogue' => true]), 'web');
         $shipment = ['status' => 'despatched', 'unique_tracking_id' => 'TEST-TRACKING', 'approx_delivery_date' => now()->addDays(3)->toDateString(), 'selectAgent' => $carrier];
         DB::table('orders')->where('order_id', $order['order_id'])->increment('total_amount', 1);
         $this->putJson('/update-order-status/'.$order['order_id'], $shipment)->assertConflict();

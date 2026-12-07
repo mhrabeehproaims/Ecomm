@@ -19,8 +19,13 @@ class UtilityController extends Controller
 {
     public function getProductsByCategory($categ_id)
     {
-        $categ_id = decrypt($categ_id);
+        try {
+            $categ_id = decrypt($categ_id);
+        } catch (\Throwable) {
+            abort(404);
+        }
         $prods = Product::forCatalog()->where('category_id', $categ_id)->get();
+        \App\Models\OfferZone::preloadForProducts($prods);
         $products = ProductResource::collection($prods);
 
         return response()->json([
@@ -32,6 +37,7 @@ class UtilityController extends Controller
     public function getProductsBySubCategory($sub_categ_id)
     {
         $prods = Product::forCatalog()->where('sub_category_id', $sub_categ_id)->get();
+        \App\Models\OfferZone::preloadForProducts($prods);
         $products = ProductResource::collection($prods);
 
         return response()->json([
@@ -43,6 +49,7 @@ class UtilityController extends Controller
     public function getProductsByBrand($brand_id)
     {
         $prods = Product::forCatalog()->where('brand_id', $brand_id)->get();
+        \App\Models\OfferZone::preloadForProducts($prods);
         $products = ProductResource::collection($prods);
 
         return response()->json([
@@ -71,6 +78,7 @@ class UtilityController extends Controller
 
             return $product;
         });
+        \App\Models\OfferZone::preloadForProducts($products);
 
         return response()->json([
             'status' => 'success',
@@ -106,6 +114,7 @@ class UtilityController extends Controller
                 $item->product->setAttribute('catalog_category', $item->product->category?->categ_name);
             }
         });
+        \App\Models\OfferZone::preloadForProducts($topProducts->pluck('product')->filter());
 
         return response()->json([
             'status' => 'success',

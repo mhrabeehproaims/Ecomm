@@ -13,8 +13,11 @@ use Tests\TestCase;
 class AdminCartItemsTest extends TestCase
 {
     private int $firstCustomer;
+
     private int $secondCustomer;
+
     private int $firstProduct;
+
     private int $secondProduct;
 
     protected function setUp(): void
@@ -44,7 +47,7 @@ class AdminCartItemsTest extends TestCase
 
     private function admin(): void
     {
-        $this->actingAs(User::factory()->create());
+        $this->actingAs(User::factory()->create()->forceFill(['manage_catalogue' => true]));
     }
 
     public function test_cart_records_require_an_admin_web_session(): void
@@ -78,8 +81,12 @@ class AdminCartItemsTest extends TestCase
             $rows = $this->get('/carts?'.http_build_query($filters))->assertOk()->assertViewIs('Cart.carts')->viewData('cart_products');
             $this->assertSame(count($filters) === 2 ? 1 : ($filters ? 2 : 3), $rows->total());
             foreach ($rows as $row) {
-                if (isset($filters['customer'])) $this->assertSame($this->firstCustomer, $row->user_id);
-                if (isset($filters['product'])) $this->assertSame($this->firstProduct, $row->product_id);
+                if (isset($filters['customer'])) {
+                    $this->assertSame($this->firstCustomer, $row->user_id);
+                }
+                if (isset($filters['product'])) {
+                    $this->assertSame($this->firstProduct, $row->product_id);
+                }
             }
             $this->post('/get_carts_byCustomer', $filters)->assertRedirect(route('web.carts.index', $filters));
         }
@@ -107,7 +114,9 @@ class AdminCartItemsTest extends TestCase
         $this->admin();
         $this->cart(null, null, 1, 25);
         $this->get('/carts')->assertOk()->assertSee('Guest / customer unavailable')->assertSee('Product unavailable');
-        for ($i = 0; $i < 26; $i++) $this->cart($this->firstCustomer, $this->firstProduct, 1, 1100);
+        for ($i = 0; $i < 26; $i++) {
+            $this->cart($this->firstCustomer, $this->firstProduct, 1, 1100);
+        }
         $response = $this->get('/carts?customer='.$this->firstCustomer)->assertOk();
         $this->assertSame(25, $response->viewData('cart_products')->count());
         $this->assertStringContainsString('customer='.$this->firstCustomer, $response->viewData('cart_products')->nextPageUrl());

@@ -33,12 +33,12 @@ class WeightController extends Controller
     {
         $validated = $request->validate([
             'weight_name' => 'required|string|unique:weights,weight_name',
-            'weight_status' => 'integer'
+            'weight_status' => 'integer',
         ]);
 
         $data = [
             'weight_name' => $validated['weight_name'],
-            'status' => $validated['weight_status']
+            'status' => $validated['weight_status'],
         ];
 
         $weight = weight::create($data);
@@ -54,15 +54,15 @@ class WeightController extends Controller
         //
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit(weight $weight)
+    public function updateStatus(weight $weight)
     {
-        $weight->status = !$weight->status;
+        $weight->status = ! $weight->status;
         $weight->update();
 
-        return response()->json(['message' => 'success']);
+        return response()->json([
+            'message' => 'success',
+            'status' => $weight->status ? 1 : 0,
+        ]);
     }
 
     /**
@@ -73,14 +73,14 @@ class WeightController extends Controller
         $validated = $request->validate([
             'weight_name' => [
                 'required',
-                Rule::unique('weights', 'weight_name')->ignore($weight->weight_id, 'weight_id')
+                Rule::unique('weights', 'weight_name')->ignore($weight->weight_id, 'weight_id'),
             ],
-            'weight_status' => 'nullable|boolean'
+            'weight_status' => 'nullable|boolean',
         ]);
 
         $data = [
             'weight_name' => $validated['weight_name'],
-            'status' => $validated['weight_status'] ?? 1
+            'status' => $validated['weight_status'] ?? 1,
         ];
 
         $weight->update($data);
@@ -97,6 +97,7 @@ class WeightController extends Controller
             return response()->json(['status' => 'Failed! This unit is already used']);
         }
         $weight->delete();
+
         return response()->json(['status' => 'success']);
     }
 }

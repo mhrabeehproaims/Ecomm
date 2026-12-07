@@ -49,7 +49,8 @@ final class OrderDocumentController extends Controller
         $admin = Auth::guard('web')->user();
         $customer = Auth::guard('sanctum')->user();
         $owner = DB::table('orders')->where('order_id', $invoice->order_id)->value('customer_id');
-        $permitted = $admin instanceof User || ($customer instanceof Customer && (int) $customer->customer_id === (int) $owner
+        $adminAuthorized = $admin instanceof User && ($admin->can('manage-orders') || $admin->can('view-returns'));
+        $permitted = $adminAuthorized || ($customer instanceof Customer && (int) $customer->customer_id === (int) $owner
             && DB::table('customers')->where('customer_id', $owner)->where('status', 1)->exists());
         abort_unless($permitted, 404); // Same result for unknown, anonymous and foreign documents.
         $path = app(OrderDocuments::class)->file($invoice, $kind);

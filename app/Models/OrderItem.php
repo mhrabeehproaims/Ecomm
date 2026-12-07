@@ -30,6 +30,6 @@ class OrderItem extends Model
     }
     public function returned()
     {
-        return $this->hasOne(SalesReturnItems::class, 'order_item_id', 'order_item_id');
+        return $this->hasOne(SalesReturnItems::class, 'order_item_id', 'order_item_id')->latestOfMany('return_item_id');
     }
 }

@@ -4,6 +4,8 @@ namespace App\Services\Catalogue;
 
 use App\Models\Product;
 use App\Models\ProductVariant;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 final class ProductVariantService
@@ -43,8 +45,12 @@ final class ProductVariantService
             if ($id && ((string) $variant->colour_id !== (string) ($row['colour_id'] ?? '') || (string) $variant->size_id !== (string) ($row['size_id'] ?? ''))) {
                 throw ValidationException::withMessages(['variants' => 'Existing variant combinations are immutable. Add a new combination instead.']);
             }
-            if ($id && ! ($row['status'] ?? true) && $variant->orderItems()->whereHas('order', fn ($q) => $q->whereIn('status', ['ordered', 'processing', 'shipped', 'reissued']))->exists()) {
-                throw ValidationException::withMessages(['variants' => 'A variant with outstanding orders must remain active.']);
+            if ($id && ! ($row['status'] ?? true) && (
+                $variant->orderItems()->whereHas('order', fn ($q) => $q->whereIn('status', ['ordered', 'processing', 'shipped', 'reissued']))->exists()
+                || (Schema::hasTable('storefront_replacement_reservations')
+                    && DB::table('storefront_replacement_reservations')->where('replacement_variant_id', $id)->where('state', 'reserved')->exists())
+            )) {
+                throw ValidationException::withMessages(['variants' => 'A variant with outstanding orders or replacement reservations must remain active.']);
             }
             $variant->fill(collect($row)->only(['colour_id', 'size_id', 'sku', 'barcode', 'minimum_stock', 'mrp', 'retail', 'wholesale', 'special_price', 'status'])->all())->save();
             if (! $id) {

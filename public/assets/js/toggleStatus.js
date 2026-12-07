@@ -3,7 +3,7 @@ $(document).on('change', '.switchStatus', function () {
     let url = $(this).data('url');
     let $switch = $(this);
     $.ajax({
-        method: url.includes('products/') ? 'PATCH' : 'GET',
+        method: 'PATCH',
         headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content },
         url: url,
         dataType: 'json',

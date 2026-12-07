@@ -7,7 +7,6 @@ use App\Http\Resources\ProductResource;
 use App\Models\Product;
 use App\Models\Wishlist;
 use Illuminate\Http\Request;
-use Nette\Utils\Strings;
 
 class WishlistController extends Controller
 {
@@ -20,7 +19,7 @@ class WishlistController extends Controller
 
         if (! $user) {
             return response()->json([
-                'status'  => 'error',
+                'status' => 'error',
                 'message' => 'Unauthorized',
             ], 401);
         }
@@ -28,11 +27,12 @@ class WishlistController extends Controller
         // Get wishlist items for this user
         $wishlist_items = Wishlist::where('user_id', $user->customer_id)->pluck('product_id');
 
-        $products = Product::whereIn('product_id', $wishlist_items)->get();
+        $products = Product::forCatalog()->whereIn('product_id', $wishlist_items)->get();
+        \App\Models\OfferZone::preloadForProducts($products);
 
         return response()->json([
             'status' => 'success',
-            'data'   => ProductResource::collection($products),
+            'data' => ProductResource::collection($products),
         ]);
     }
 
@@ -47,10 +47,13 @@ class WishlistController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-
     public function store(Request $request)
     {
-        $productId = decrypt($request->product_id);
+        try {
+            $productId = decrypt($request->product_id);
+        } catch (\Throwable) {
+            return response()->json(['message' => 'Invalid product ID.'], 422);
+        }
         $request->merge(['product_id' => $productId]);
 
         $request->validate([
@@ -65,9 +68,10 @@ class WishlistController extends Controller
 
         if ($exists) {
             $exists->delete();
+
             return response()->json([
                 'status' => true,
-                'message' => 'Removed'
+                'message' => 'Removed',
             ], 200);
         }
 
@@ -78,17 +82,13 @@ class WishlistController extends Controller
 
         return response()->json([
             'status' => true,
-            'message' => 'Product added to wishlist'
+            'message' => 'Product added to wishlist',
         ]);
     }
 
     /**
      * Display the specified resource.
      */
-
-
-
-
 
     /**
      * Show the form for editing the specified resource.

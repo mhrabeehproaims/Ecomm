@@ -147,7 +147,7 @@ export async function POST(request: NextRequest, context: Context) {
       if (data.variant_id && !variant) throw new CustomerError(422,'This variant is unavailable.');
       const existing = cart.filter(line => variant ? line.variantId === variant.variant_id : p.public_id ? line.publicId === p.public_id : line.productId === p.product_id).reduce((sum,line)=>sum+line.quantity,0);
       if (existing + data.quantity > (variant ? variant.stock : Number(p.stock)) || existing + data.quantity > 99 || (variant && !variant.available)) throw new CustomerError(422,'The requested quantity is not available.');
-      await customerRequest('cart', token, 'POST', data);
+      await customerRequest('cart', token, 'POST', variant ? { ...data, variant_id: variant.variant_id } : data);
       return json({ message: 'Added to your bag.', items: await customerCart(token) });
     }
     if (action === 'cart-update' || action === 'cart-remove') {
@@ -185,11 +185,24 @@ export async function POST(request: NextRequest, context: Context) {
       return json({ message: 'Reservation cancelled. Your bag is saved.' });
     }
     if (action === 'return') {
-      const data = z.object({ order_id: id, order_item_id: id, quantity, return_type: z.enum(['refund', 'replacement']), return_reason: z.string().trim().min(5).max(1000), product_condition: z.enum(['damaged', 'unused', 'opened', 'other']), request_key: z.uuid() }).parse(input);
+      const data = z.object({ order_id: id, order_item_id: id, replacement_variant_id: id.optional(), quantity, return_type: z.enum(['refund', 'replacement']), return_reason: z.string().trim().min(5).max(1000), product_condition: z.enum(['damaged', 'unused', 'opened', 'other']), request_key: z.uuid() }).parse(input);
       const order = (await customerOrders(token)).find(o => o.order_id === data.order_id);
       const item = order?.items.find(i => i.order_item_id === data.order_item_id);
       if (!order || !item) throw new CustomerError(404, 'Order item not found.');
-      await customerRequest('sales-return/save', token, 'POST', { order_id: order.order_id, items: [{ product_id: item.product_id, order_item_id: item.order_item_id, quantity: data.quantity }], return_type: data.return_type, return_reason: data.return_reason, product_condition: data.product_condition, remarks: '', request_key: data.request_key });
+      await customerRequest('sales-return/save', token, 'POST', {
+        order_id: order.order_id,
+        items: [{
+          product_id: item.product_id,
+          order_item_id: item.order_item_id,
+          quantity: data.quantity,
+          ...(data.return_type === 'replacement' && data.replacement_variant_id ? { replacement_variant_id: data.replacement_variant_id } : {}),
+        }],
+        return_type: data.return_type,
+        return_reason: data.return_reason,
+        product_condition: data.product_condition,
+        remarks: '',
+        request_key: data.request_key,
+      });
       return json({ message: 'Return request submitted for review. A refund or replacement is not yet approved.' });
     }
     if (action === 'payment-start') {

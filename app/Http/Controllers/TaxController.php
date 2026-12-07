@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreTaxRequest;
 use App\Http\Requests\UpdateTaxRequest;
 use App\Models\Tax;
-use Illuminate\Http\Request;
 
 class TaxController extends Controller
 {
@@ -15,6 +14,7 @@ class TaxController extends Controller
     public function index()
     {
         $taxes = Tax::latest()->get();
+
         return view('Tax.taxes', ['taxes' => $taxes]);
     }
 
@@ -36,15 +36,14 @@ class TaxController extends Controller
         return response()->json(['message' => 'success']);
     }
 
-    //update status only
-    public function edit(Tax $tax_master)
+    public function updateStatus(Tax $tax_master)
     {
-        $tax_master->status = !$tax_master->status;
+        $tax_master->status = ! $tax_master->status;
         $tax_master->save();
 
         return response()->json([
             'message' => 'success',
-            'status' => $tax_master->status
+            'status' => $tax_master->status ? 1 : 0,
         ]);
     }
 
@@ -64,6 +63,7 @@ class TaxController extends Controller
         ];
 
         $tax_master->update($data);
+
         return response()->json(['message' => 'success']);
     }
 
@@ -76,6 +76,7 @@ class TaxController extends Controller
             return response()->json(['status' => 'Failed! This unit is already used']);
         }
         $tax_master->delete();
+
         return response()->json(['status' => 'success']);
     }
 }

@@ -4,6 +4,7 @@
     const form = document.getElementById('clothing-product-form');
     if (!data || !form) return;
     const body = document.getElementById('variant-rows');
+    const emptyState = document.getElementById('variant-empty');
     const rows = data.variants.map(row => ({ ...row }));
     const colours = data.colours;
     const sizes = data.sizes;
@@ -23,6 +24,7 @@
     function render() {
         if (!body) return;
         body.replaceChildren();
+        if (emptyState) emptyState.hidden = rows.length > 0;
         rows.forEach((row, index) => {
             const tr = document.createElement('tr'); const cell = document.createElement('td');
             const colour = colours.find(c => String(c.id) === String(row.colour_id)) || (data.savedColours || []).find(c => String(c.id) === String(row.colour_id));
@@ -85,17 +87,41 @@
     document.getElementById('size_group_id').addEventListener('change', filterSizes);
     filterSizes();
     function previews(id, target, metadata) {
-        document.getElementById(id).addEventListener('change', event => {
+        const fileInput = document.getElementById(id);
+        if (!fileInput) return;
+        const dropzone = fileInput.closest('.cf-dropzone');
+        if (dropzone) {
+            ['dragenter', 'dragover'].forEach(evt => dropzone.addEventListener(evt, () => dropzone.classList.add('is-dragover')));
+            ['dragleave', 'drop'].forEach(evt => dropzone.addEventListener(evt, () => dropzone.classList.remove('is-dragover')));
+        }
+        fileInput.addEventListener('change', event => {
             const container = document.getElementById(target); container.replaceChildren();
             Array.from(event.target.files).forEach((file,index) => {
-                const box = document.createElement('div'); box.className = 'col-md-4 mb-3';
-                const image = document.createElement('img'); image.className = 'catalogue-image'; image.alt = file.name; const url = URL.createObjectURL(file); image.src = url; image.onload = () => URL.revokeObjectURL(url); box.append(image);
+                const box = document.createElement('div'); box.className = 'col-md-4 col-sm-6';
+                const card = document.createElement('div'); card.className = 'cf-media-card';
+                const thumbWrap = document.createElement('div'); thumbWrap.className = 'cf-media-thumb-wrap';
+                const image = document.createElement('img'); image.className = 'catalogue-image'; image.alt = file.name; const url = URL.createObjectURL(file); image.src = url; image.onload = () => URL.revokeObjectURL(url);
+                const meta = document.createElement('div'); meta.className = 'min-w-0';
+                const badge = document.createElement('span'); badge.className = 'badge bg-primary-subtle text-primary mb-1'; badge.textContent = 'Pending upload';
+                const fileName = document.createElement('div'); fileName.className = 'small text-muted text-truncate'; fileName.textContent = file.name;
+                meta.append(badge, fileName); thumbWrap.append(image, meta); card.append(thumbWrap);
                 if (metadata) {
-                    const alt = input(`new_images_meta[${index}][alt_text]`,file.name); alt.setAttribute('aria-label','New image alt text'); box.append(alt);
-                    const select = document.createElement('select'); select.name = `new_images_meta[${index}][colour_id]`; select.className = 'form-select'; select.setAttribute('aria-label','New image colour'); select.add(new Option('Parent gallery','')); colours.forEach(c => select.add(new Option(c.name,String(c.id)))); box.append(select);
-                } container.append(box);
+                    const alt = input(`new_images_meta[${index}][alt_text]`,file.name); alt.setAttribute('aria-label','New image alt text'); alt.className = 'form-control'; card.append(alt);
+                    const select = document.createElement('select'); select.name = `new_images_meta[${index}][colour_id]`; select.className = 'form-select'; select.setAttribute('aria-label','New image colour'); select.add(new Option('Parent gallery','')); colours.forEach(c => select.add(new Option(c.name,String(c.id)))); card.append(select);
+                }
+                box.append(card); container.append(box);
             });
         });
+    }
+    const navLinks = Array.from(document.querySelectorAll('.cf-nav-link'));
+    if (navLinks.length && 'IntersectionObserver' in window) {
+        const setActiveNav = id => navLinks.forEach(link => link.classList.toggle('is-active', link.getAttribute('href') === `#${id}`));
+        navLinks.forEach(link => link.addEventListener('click', () => setActiveNav(link.getAttribute('href').slice(1))));
+        const observer = new IntersectionObserver(entries => {
+            const visible = entries.find(entry => entry.isIntersecting);
+            if (visible) setActiveNav(visible.target.id);
+        }, { rootMargin: '-22% 0px -68% 0px' });
+        document.querySelectorAll('.cf-section[id]').forEach(section => observer.observe(section));
     }
     previews('product_images','new-image-previews',true); previews('desc_images','description-previews',false);
     form.addEventListener('submit', event => {

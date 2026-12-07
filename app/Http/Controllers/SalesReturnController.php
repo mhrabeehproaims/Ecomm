@@ -11,6 +11,10 @@ use App\Models\Product;
 use App\Models\SalesReturn;
 use App\Models\SalesReturnItems;
 use App\Models\StockManagement;
+use App\Services\Storefront\ExchangePricingService;
+use App\Services\Storefront\ReplacementService;
+use App\Services\Storefront\ReturnDispositionService;
+use App\Services\Storefront\ReturnService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
@@ -22,10 +26,9 @@ class SalesReturnController extends Controller
      */
     public function index()
     {
-        $returns = SalesReturn::with('customer', 'items', 'reforder')->withCount('items')->latest()->paginate(10);
+        $returns = SalesReturn::with('customer', 'items', 'order', 'reforder')->withCount('items')->latest()->paginate(10);
 
         return view('SalesReturn.returns', compact('returns'));
-        // return response()->json($returns);
     }
 
     /**
@@ -46,10 +49,200 @@ class SalesReturnController extends Controller
      */
     public function show($id)
     {
-        $id = decrypt($id);
-        $return_details = SalesReturn::where('return_id', $id)->with('items')->first();
+        try {
+            $returnId = is_numeric($id) ? (int) $id : (int) decrypt($id);
+        } catch (\Throwable) {
+            abort(404);
+        }
 
-        return view('SalesReturn.return-details', compact('return_details'));
+        $return_details = SalesReturn::disableCache()
+            ->with([
+                'customer', 'order', 'reforder', 'items.orderItem', 'items.product.primaryImage',
+                'items.variant.colour', 'items.variant.size', 'items.replacementVariant.colour',
+                'items.replacementVariant.size', 'items.reservation', 'reservations',
+                'events.actor', 'approvedBy', 'receivedBy', 'inspectedBy', 'rejectedBy', 'cancelledBy',
+            ])
+            ->where('return_id', $returnId)
+            ->firstOrFail();
+
+        $isStorefrontReturn = DB::table('storefront_return_requests')->where('return_id', $returnId)->exists();
+        $deliveryEvidenceAt = collect([
+            DB::table('order_status_logs')->where('order_id', $return_details->order_id)->where('status', 'delivered')->min('changed_at'),
+            DB::table('delivery_followups')->where('order_id', $return_details->order_id)->where('delivery_status', 'delivered')->min('created_at'),
+        ])->filter()->sort()->first();
+
+        $exchangeDiagnostics = [];
+        if ($return_details->return_type === 'replacement' && $isStorefrontReturn) {
+            $checkout = DB::table('storefront_checkouts')->where('order_id', $return_details->order_id)->first();
+            $breakdown = $checkout ? json_decode($checkout->breakdown, true) : null;
+            $pricing = app(ExchangePricingService::class);
+            foreach ($return_details->items as $item) {
+                $repl = $item->replacementVariant ?? $item->variant;
+                if ($item->product && $item->orderItem && $repl) {
+                    $exchangeDiagnostics[$item->return_item_id] = $pricing->evaluate(
+                        $item->orderItem,
+                        $item->product,
+                        $item->variant,
+                        $repl,
+                        $breakdown,
+                        (int) ($item->approved_quantity ?? $item->quantity)
+                    );
+                }
+            }
+        }
+
+        return view('SalesReturn.return-details', compact('return_details', 'isStorefrontReturn', 'deliveryEvidenceAt', 'exchangeDiagnostics'));
+    }
+
+    public function recordReceipt($id, Request $request, ReturnDispositionService $service)
+    {
+        $data = $request->validate([
+            'request_key' => 'required|string|max:120',
+            'notes' => 'nullable|string|max:1000',
+            'items' => 'required|array|min:1',
+            'items.*.return_item_id' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:0|max:10000',
+        ]);
+
+        $result = $service->recordReceipt((int) $id, (int) auth('web')->id(), $data);
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'result' => $result]);
+        }
+
+        return back()->with('message', $result['duplicate'] ? 'Receipt was already recorded for this request.' : 'Physical return receipt recorded.');
+    }
+
+    public function recordInspection($id, Request $request, ReturnDispositionService $service)
+    {
+        $data = $request->validate([
+            'request_key' => 'required|string|max:120',
+            'notes' => 'nullable|string|max:1000',
+            'items' => 'required|array|min:1',
+            'items.*.return_item_id' => 'required|integer|min:1',
+            'items.*.sellable_quantity' => 'required|integer|min:0|max:10000',
+            'items.*.damaged_quantity' => 'required|integer|min:0|max:10000',
+            'items.*.rejected_quantity' => 'required|integer|min:0|max:10000',
+        ]);
+
+        $result = $service->recordInspection((int) $id, (int) auth('web')->id(), $data);
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'result' => $result]);
+        }
+
+        return back()->with('message', $result['duplicate'] ? 'Inspection was already recorded for this request.' : 'Quality inspection recorded.');
+    }
+
+    public function restock($id, Request $request, ReturnDispositionService $service)
+    {
+        $data = $request->validate([
+            'request_key' => 'required|string|max:120',
+            'notes' => 'nullable|string|max:1000',
+            'items' => 'required|array|min:1',
+            'items.*.return_item_id' => 'required|integer|min:1',
+            'items.*.quantity' => 'required|integer|min:0|max:10000',
+        ]);
+
+        $result = $service->restockSellable((int) $id, (int) auth('web')->id(), $data);
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'result' => $result]);
+        }
+
+        return back()->with('message', $result['duplicate'] ? 'Sellable restock was already recorded for this request.' : 'Sellable returned stock added to variant inventory.');
+    }
+
+    public function reserveExchange($id, Request $request, ReplacementService $service)
+    {
+        $data = $request->validate(['request_key' => 'nullable|string|max:120']);
+        $result = $service->approveAndReserve((int) $id, (int) auth('web')->id(), $data['request_key'] ?? null);
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'result' => $result]);
+        }
+
+        return back()->with('message', $result['duplicate'] ? 'Replacement inventory was already reserved.' : 'Exchange approved and replacement variant stock reserved.');
+    }
+
+    public function fulfillExchange($id, Request $request, ReturnService $returns)
+    {
+        $returns->transition((int) $id, 'replaced', (int) auth('web')->id());
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'message' => 'Replacement order created from reserved inventory.']);
+        }
+
+        return back()->with('message', 'Replacement order fulfilled using reserved inventory.');
+    }
+
+    public function cancelExchange($id, Request $request, ReplacementService $service)
+    {
+        $data = $request->validate([
+            'request_key' => 'nullable|string|max:120',
+            'reason' => 'nullable|string|max:500',
+        ]);
+        $result = $service->cancelExchange((int) $id, (int) auth('web')->id(), $data['reason'] ?? null, $data['request_key'] ?? null);
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'result' => $result]);
+        }
+
+        return back()->with('message', $result['duplicate'] ? 'This exchange was already cancelled.' : 'Exchange cancelled and active reservation released.');
+    }
+
+    public function releaseExpiredExchange($id, Request $request, ReplacementService $service)
+    {
+        $result = $service->releaseExpiredReservation((int) $id, (int) auth('web')->id());
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'result' => $result]);
+        }
+
+        return back()->with('message', $result['released_count'] > 0 ? 'Expired replacement reservation released.' : 'No expired reservation required release.');
+    }
+
+    public function recordDeliveryEvidence($id, Request $request)
+    {
+        $data = $request->validate([
+            'tracking_id' => 'required|string|max:100',
+            'status' => 'required|in:despatched,ontransist,delivered',
+        ]);
+
+        $actorId = (int) auth('web')->id();
+        DB::transaction(function () use ($id, $data, $actorId) {
+            $return = DB::table('sales_returns')->where('return_id', (int) $id)->lockForUpdate()->first();
+            abort_unless($return && $return->reissued_order_id, 409, 'Replacement order must be fulfilled before recording replacement delivery evidence.');
+            $order = DB::table('orders')->where('order_id', $return->reissued_order_id)->lockForUpdate()->first();
+            abort_unless($order && $order->payment_method === 'replacement', 409, 'Linked replacement order not found.');
+
+            $now = now();
+            DB::table('orders')->where('order_id', $order->order_id)->update([
+                'delivery_tracking_id' => $data['tracking_id'],
+                'status' => $data['status'],
+                'updated_at' => $now,
+            ]);
+            DB::table('order_status_logs')->insert([
+                'order_id' => $order->order_id,
+                'status' => $data['status'],
+                'remarks' => 'Replacement tracking '.$data['tracking_id'],
+                'changed_by' => $actorId,
+                'changed_at' => $now,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+            DB::table('sales_return_events')->insert([
+                'sales_return_id' => (int) $id,
+                'sales_return_item_id' => null,
+                'action' => 'replacement_delivery_recorded',
+                'request_key' => null,
+                'fingerprint' => null,
+                'actor_id' => $actorId,
+                'summary' => 'Recorded replacement delivery update ('.$data['status'].')',
+                'details' => json_encode(['reissued_order_id' => (int) $order->order_id, 'status' => $data['status'], 'tracking_id' => $data['tracking_id']]),
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+        }, 5);
+
+        if ($request->expectsJson()) {
+            return response()->json(['status' => 'success', 'message' => 'Replacement delivery evidence recorded.']);
+        }
+
+        return back()->with('message', 'Replacement delivery evidence recorded.');
     }
 
     /**
@@ -190,13 +383,29 @@ class SalesReturnController extends Controller
 
     public function update_status($id, Request $request)
     {
+        $abilityMap = [
+            'requested' => 'approve-returns',
+            'accepted' => 'approve-returns',
+            'rejected' => 'approve-returns',
+            'picked_up' => 'receive-returns',
+            'collected' => 'receive-returns',
+            'refunded' => 'process-refunds',
+            'replaced' => 'fulfill-exchanges',
+        ];
         // Preserve legacy returns; new storefront requests use strict, idempotent transitions.
         if (\Illuminate\Support\Facades\Schema::hasTable('storefront_return_requests')
             && DB::table('storefront_return_requests')->where('return_id', $id)->exists()) {
             $data = $request->validate(['status' => 'required|in:requested,accepted,rejected,picked_up,collected,refunded,replaced']);
-            app(\App\Services\Storefront\ReturnService::class)->transition((int) $id, $data['status']);
+            if (auth('web')->check()) {
+                \Illuminate\Support\Facades\Gate::authorize($abilityMap[$data['status']]);
+            }
+            app(ReturnService::class)->transition((int) $id, $data['status'], auth('web')->id());
 
             return response()->json(['status' => 'success', 'status2' => $data['status'], 'message' => 'Return status updated.']);
+        }
+        if (auth('web')->check()) {
+            $requested = (string) $request->input('status', 'accepted');
+            \Illuminate\Support\Facades\Gate::authorize($abilityMap[$requested] ?? 'approve-returns');
         }
         abort_if(DB::table('sales_return_items')->where('sales_return_id', $id)->whereIn('product_id', DB::table('products')->where('variant_inventory', 1)->select('product_id'))->exists(), 409, 'Legacy variant identity requires reconciliation before inventory or financial changes.');
         $request->validate([

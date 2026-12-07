@@ -4,8 +4,10 @@ return [
     // This implementation has no production activation switch. Local/test only.
     'test_checkout' => (bool) env('STOREFRONT_TEST_CHECKOUT', false),
     'cod_enabled' => (bool) env('STOREFRONT_TEST_COD', false),
+    'variant_exchange_enabled' => (bool) env('STOREFRONT_TEST_VARIANT_EXCHANGE', false),
     'quote_minutes' => 10,
     'reservation_minutes' => 15,
+    'exchange_reservation_minutes' => (int) env('STOREFRONT_EXCHANGE_RESERVATION_MINUTES', 15),
     'origin_state' => 'kerala (KL)',
     // Explicit state => tax-inclusive shipping charge in paise; no default free shipping.
     'shipping_minor' => json_decode(env('STOREFRONT_TEST_SHIPPING_MINOR', '{}'), true) ?: [],

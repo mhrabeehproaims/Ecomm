@@ -71,19 +71,27 @@
                                                 </td>
                                                 <td class="text-start">{{ $return->created_at?->format('d-m-Y') }}</td>
                                                 <td class="text-start">
-                                                    @if ($return->reforder)
+                                                    @if ($return->order)
                                                         <span class="badge bg-light text-dark fw-bold">
-                                                            #VAN{{ str_pad($return->reforder->order_id ?? $return->reference_order_id, 7, '0', STR_PAD_LEFT) }}
+                                                            #VAN{{ str_pad($return->order->order_id, 7, '0', STR_PAD_LEFT) }}
                                                         </span>
                                                     @else
                                                         <span class="badge bg-secondary text-white">None</span>
                                                     @endif
                                                 </td>
                                                 <td class="text-start">
-                                                    {{ $return->customer?->first_name ?? ('' . ' ' . $return->customer?->last_name ?? '') }}
+                                                    {{ trim(($return->customer?->first_name ?? '') . ' ' . ($return->customer?->last_name ?? '')) }}
                                                 </td>
                                                 <td class="text-start">{{ $return->customer->phone ?? '' }}</td>
-                                                <td class="text-start">{{ ucwords($return->return_type ?? '') }}</td>
+                                                <td class="text-start">
+                                                    {{ ucwords($return->return_type ?? '') }}
+                                                    @if($return->is_variant_exchange)<span class="badge bg-info-subtle text-info ms-1">Variant Exchange</span>@endif
+                                                    <br>
+                                                    <small class="text-muted">Inspection: {{ \Illuminate\Support\Str::headline($return->inspection_status ?? 'pending_inspection') }}</small>
+                                                    @if($return->exchange_status)
+                                                        <br><small class="text-muted">Exchange: {{ \Illuminate\Support\Str::headline($return->exchange_status) }}</small>
+                                                    @endif
+                                                </td>
                                                 {{-- <td class="text-start">{{ $return->items_count ?? '' }}</td> --}}
                                                 <td class="text-start">
                                                     <button class="btn btn-light btn-sm statusBtn"

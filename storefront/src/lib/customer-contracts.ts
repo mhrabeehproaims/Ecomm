@@ -26,14 +26,62 @@ export const quoteSchema = z.object({
     line_minor: z.number().int().nonnegative(), discount_minor: z.number().int().nonnegative(), total_minor: z.number().int().nonnegative(), tax_minor: z.number().int().nonnegative() })),
 });
 export type CheckoutQuote = z.infer<typeof quoteSchema>;
-export const returnEligibilitySchema = z.object({ order_id: id, delivered_at: z.string().nullable(), items: z.array(z.object({
-  order_item_id: id, remaining_quantity: z.number().int().nonnegative(), allowed_types: z.array(z.enum(['refund', 'replacement'])), eligible: z.boolean(),
-  deadlines: z.object({ refund: z.string().nullable(), replacement: z.string().nullable() }),
-})) });
+export const exchangeVariantOptionSchema = z.object({
+  variant_id: id,
+  sku: optionalText,
+  colour_id: z.number().int().positive().nullable().optional(),
+  colour: optionalText,
+  hex: optionalText,
+  swatch_image: optionalText,
+  size_id: z.number().int().positive().nullable().optional(),
+  size: optionalText,
+  stock: z.coerce.number().int().nonnegative(),
+  available: z.boolean(),
+  is_same_variant: z.boolean(),
+  eligible: z.boolean(),
+  eligibility_status: z.string(),
+  price_difference_minor: z.coerce.number().int(),
+  reason: optionalText,
+});
+export type ExchangeVariantOption = z.infer<typeof exchangeVariantOptionSchema>;
+
+export const returnEligibilitySchema = z.object({
+  order_id: id,
+  delivered_at: z.string().nullable(),
+  variant_exchange_enabled: z.boolean().optional(),
+  items: z.array(z.object({
+    order_item_id: id,
+    remaining_quantity: z.number().int().nonnegative(),
+    allowed_types: z.array(z.enum(['refund', 'replacement'])),
+    eligible: z.boolean(),
+    deadlines: z.object({ refund: z.string().nullable(), replacement: z.string().nullable() }),
+    exchange_options: z.object({
+      variant_exchange_enabled: z.boolean(),
+      original_variant_id: id,
+      variants: z.array(exchangeVariantOptionSchema),
+    }).nullable().optional(),
+  })),
+});
 export type ReturnEligibility = z.infer<typeof returnEligibilitySchema>;
 export const trackingSchema = z.object({ order_status: z.string(), tracking_number: z.string().nullable(), carrier_integration: z.null(), tracking_url: z.null(), events: z.array(z.object({ status: z.string(), changed_at: z.string() })) });
 export type OrderTracking = z.infer<typeof trackingSchema>;
-export const orderItemSchema = z.object({ order_item_id: id, product_id: productId, product_name: z.string(), variant_id: z.number().nullable().optional(), sku: optionalText, size: optionalText, colour: optionalText, style_code: optionalText, quantity: z.coerce.number().int().positive(), price: z.coerce.number().nonnegative(), total: z.coerce.number().nonnegative(), is_returned: z.boolean(), return_status: optionalText, primary_image: optionalText });
+export const returnProgressSchema = z.object({
+  status: z.string(),
+  return_type: z.enum(['refund', 'replacement']),
+  requested_quantity: z.coerce.number().int().nonnegative(),
+  received_quantity: z.coerce.number().int().nonnegative(),
+  inspection_status: z.string(),
+  is_variant_exchange: z.boolean().optional(),
+  exchange_status: optionalText,
+  reissued_order_id: z.number().int().positive().nullable().optional(),
+  replacement_variant_id: z.number().int().positive().nullable().optional(),
+  replacement_sku: optionalText,
+  replacement_size: optionalText,
+  replacement_colour: optionalText,
+  reservation_state: optionalText,
+  reservation_expires_at: optionalText,
+});
+export const orderItemSchema = z.object({ order_item_id: id, product_id: productId, product_name: z.string(), variant_id: z.number().nullable().optional(), sku: optionalText, size: optionalText, colour: optionalText, style_code: optionalText, quantity: z.coerce.number().int().positive(), price: z.coerce.number().nonnegative(), total: z.coerce.number().nonnegative(), is_returned: z.boolean(), return_status: optionalText, primary_image: optionalText, return_progress: returnProgressSchema.nullable().optional() });
 export const orderSchema = z.object({ order_id: id, total_amount: z.coerce.number().nonnegative(), discount: z.coerce.number().nonnegative(), total_tax_amount: z.coerce.number().nullable(), status: z.string(), payment_method: optionalText, payment_status: optionalText, paid_at: optionalText, invoice: z.string().default(''), items: z.array(orderItemSchema),
   checkout_state: z.string().nullable().optional(), reservation_expires_at: z.string().nullable().optional(), quote: quoteSchema.nullable().optional(), address_snapshot: addressSchema.omit({ is_default: true }).nullable().optional() });
 export type Order = z.infer<typeof orderSchema>;

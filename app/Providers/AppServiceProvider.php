@@ -27,14 +27,60 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         \Illuminate\Support\Facades\Gate::define('manage-catalogue', fn ($user) => $user instanceof \App\Models\User && $user->manage_catalogue === true);
+        foreach ([
+            'view-dashboard',
+            'manage-orders',
+            'manage-customers',
+            'manage-inventory',
+            'manage-coupons',
+            'manage-offers',
+            'manage-delivery',
+            'manage-policies',
+            'manage-content',
+            'manage-notifications',
+            'view-analytics',
+            'manage-admins',
+        ] as $moduleAbility) {
+            \Illuminate\Support\Facades\Gate::define($moduleAbility, fn ($user) => $user instanceof \App\Models\User && $user->hasAdminAbility($moduleAbility));
+        }
+        foreach ([
+            'view-returns',
+            'approve-returns',
+            'receive-returns',
+            'inspect-returns',
+            'restock-returns',
+            'reserve-exchanges',
+            'fulfill-exchanges',
+            'cancel-exchanges',
+            'process-refunds',
+        ] as $returnAbility) {
+            \Illuminate\Support\Facades\Gate::define($returnAbility, function ($user) use ($returnAbility) {
+                if (! $user instanceof \App\Models\User) {
+                    return false;
+                }
+                if (is_array($user->return_abilities)) {
+                    return in_array($returnAbility, $user->return_abilities, true);
+                }
+
+                return $user->manage_catalogue === true;
+            });
+        }
         foreach ([\App\Models\Category::class, \App\Models\SubCategory::class, \App\Models\Brand::class, \App\Models\Size::class] as $master) {
             $master::deleting(function ($record) {
-                if ($record->products()->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['master' => 'This master is used by products. Deactivate it instead.']);
+                if ($record->products()->exists()) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['master' => 'This master is used by products. Deactivate it instead.']);
+                }
             });
         }
         Product::deleting(function ($product) {
-            if ($product->orderItems()->exists() || $product->variants()->exists() || $product->stock()->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['product' => 'Preserve inventory and transaction history by deactivating this product.']);
+            if ($product->orderItems()->exists() || $product->variants()->exists() || $product->stock()->exists()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['product' => 'Preserve inventory and transaction history by deactivating this product.']);
+            }
         });
+        \Illuminate\Support\Facades\RateLimiter::for('admin-auth', fn ($request) => [
+            \Illuminate\Cache\RateLimiting\Limit::perMinute(10)->by(hash('sha256', $request->ip().'|'.strtolower((string) $request->input('username')))),
+            \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by($request->ip()),
+        ]);
         \Illuminate\Support\Facades\RateLimiter::for('customer-auth', fn ($request) => [
             \Illuminate\Cache\RateLimiting\Limit::perMinute(10)->by(hash('sha256', $request->ip().'|'.json_encode($request->input('mobile') ?? $request->input('phone')))),
             \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by($request->ip()),

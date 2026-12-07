@@ -24,6 +24,10 @@ final class PublicCatalogueData
         }
         $base = app(ProductPricingService::class)->price($product);
 
+        $chartSizes = $chart && $chart->status && is_array($chart->measurements)
+            ? \App\Models\Size::whereIn('size_id', array_map('intval', array_keys($chart->measurements)))->pluck('size_name', 'size_id')
+            : collect();
+
         return ['public_id' => $product->public_id ?? 'legacy-'.$product->product_id, 'style_code' => $product->style_code, 'slug' => $product->slug,
             'variant_inventory' => (bool) $product->variant_inventory, 'product_highlights' => $product->product_highlights ?? $product->health_benefit,
             'care_instructions' => $product->care_instructions, 'material_composition' => $product->material_composition, 'country_of_origin' => $product->country_of_origin,
@@ -33,7 +37,7 @@ final class PublicCatalogueData
             'effective_price' => $variants->isNotEmpty() ? $variants->min('price') : Money::decimal($base['unit_minor']),
             'gallery' => $product->images->map(fn ($image) => ['id' => $image->image_id, 'path' => $image->image_path, 'colour_id' => $image->colour_id, 'alt' => $image->alt_text ?? $product->product_name, 'primary' => (bool) $image->is_primary, 'order' => $image->display_order])->values()->all(),
             'size_chart' => $chart && $chart->status ? ['name' => $chart->name, 'unit' => $chart->measurement_unit, 'definitions' => $chart->definitions,
-                'measurements' => collect($chart->measurements)->map(fn ($values, $sizeId) => ['size_id' => (int) $sizeId, 'size' => \App\Models\Size::find($sizeId)?->size_name, 'values' => $values])->values()->all(), 'instructions' => $chart->instructions] : null,
+                'measurements' => collect($chart->measurements)->map(fn ($values, $sizeId) => ['size_id' => (int) $sizeId, 'size' => $chartSizes->get((int) $sizeId), 'values' => $values])->values()->all(), 'instructions' => $chart->instructions] : null,
             'seo' => ['title' => $product->meta_title, 'description' => $product->meta_description, 'canonical' => $product->canonical_url],
             // Keep the legacy field names without exposing confidential wholesale/operational data.
             'wholesale' => null, 'minimum_stock' => null,

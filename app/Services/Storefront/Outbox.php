@@ -26,7 +26,7 @@ final class Outbox
 
     public function dispatch(): int
     {
-        CheckoutAccess::assertEnabled();
+        CheckoutAccess::assertCleanupEnabled();
         $done = 0;
         $ids = DB::table('storefront_outbox')->where(fn ($q) => $q->where('state', 'pending')->orWhere(fn ($q) => $q->where('state', 'processing')->where('updated_at', '<', now()->subMinutes(5))))
             ->where(fn ($q) => $q->whereNull('next_attempt_at')->orWhere('next_attempt_at', '<=', now()))->orderBy('updated_at')->limit(100)->pluck('id');

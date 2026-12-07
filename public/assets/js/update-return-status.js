@@ -81,8 +81,9 @@ $("#delete-enquiry").on('submit', function (e) {
             }
         },
         error: function (xhr) {
-            let response = JSON.parse(xhr.responseText);
-            alert(response.status || 'Error occurred');
+            let response = {};
+            try { response = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+            alert(response.message || response.status || 'Error occurred');
         }
     });
 });
@@ -142,8 +143,9 @@ $("#changeStatusForm").on('submit', function (e) {
             }
         },
         error: function (xhr) {
-            let response = JSON.parse(xhr.responseText);
-            alert(response.status || 'Error occurred');
+            let response = {};
+            try { response = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+            alert(response.message || response.status || 'Error occurred');
         }
     });
 });
@@ -170,12 +172,14 @@ $("#statusSelect").on('click', function () {
 });
 
 $('#showStatusModal').on('shown.bs.modal', function () {
-    $('#selectAgent').select2({
-        dropdownParent: $('#showStatusModal'),
-        width: '100%',
-        placeholder: 'Select Delivery Agent',
-        allowClear: false
-    });
+    if ($.fn && typeof $.fn.select2 === 'function') {
+        $('#selectAgent').select2({
+            dropdownParent: $('#showStatusModal'),
+            width: '100%',
+            placeholder: 'Select Delivery Agent',
+            allowClear: false
+        });
+    }
 });
 
 $(document).ready(function () {

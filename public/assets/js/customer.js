@@ -1,7 +1,9 @@
 $(document).ready(function () {
 
     let table = $('#datatable').DataTable();
-    $("#state").val(state).trigger('change');
+    if ($('#state').length && typeof state !== 'undefined' && state !== null) {
+        $('#state').val(state).trigger('change');
+    }
 
 
     $.ajaxSetup({

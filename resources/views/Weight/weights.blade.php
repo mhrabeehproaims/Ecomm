@@ -53,7 +53,7 @@
                                                         <input class="form-check-input switchStatus text-center"
                                                             type="checkbox" role="switch"
                                                             data-id="{{ $weight->weight_id }}"
-                                                            data-url="{{ route('weight.edit', $weight->weight_id) }}"
+                                                            data-url="{{ route('weight.update.status', $weight->weight_id) }}"
                                                             name="switchStatus" style="font-size: 1.1rem"
                                                             {{ $weight->status == 1 ? 'checked' : '' }}>
                                                     </div>

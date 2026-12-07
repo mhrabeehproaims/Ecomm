@@ -61,12 +61,18 @@ $prepare = function ($c, $p, $method = 'cod', $coupon = '') use ($checkout, $sta
     return $checkout->quote($c, $a, $coupon, $method);
 };
 putenv('STOREFRONT_RACE_READY=1');
-$race = function (array $calls, ?int $heldProduct = null) use ($test, $assert) {
+putenv('STOREFRONT_TEST_VARIANT_EXCHANGE=true');
+$race = function (array $calls, ?int $heldProduct = null, ?int $heldCustomer = null) use ($test, $assert) {
     $barrier = $test['directory'].'/barrier-'.Str::uuid();
     $processes = [];
-    if ($heldProduct !== null) {
+    if ($heldProduct !== null || $heldCustomer !== null) {
         DB::beginTransaction();
-        DB::table('products')->where('product_id', $heldProduct)->lockForUpdate()->first();
+        if ($heldCustomer !== null) {
+            DB::table('customers')->where('customer_id', $heldCustomer)->lockForUpdate()->first();
+        }
+        if ($heldProduct !== null) {
+            DB::table('products')->where('product_id', $heldProduct)->lockForUpdate()->first();
+        }
     }
     foreach ($calls as [$mode, $c, $reference, $key]) {
         $proc = proc_open([PHP_BINARY, __DIR__.'/concurrency-worker.php', $barrier, $mode, (string) $c, (string) $reference, $key],
@@ -81,7 +87,7 @@ $race = function (array $calls, ?int $heldProduct = null) use ($test, $assert) {
     }
     $assert(count(glob($barrier.'.*.ready')) === count($calls), 'Workers did not reach the barrier');
     file_put_contents($barrier, 'go');
-    if ($heldProduct !== null) {
+    if ($heldProduct !== null || $heldCustomer !== null) {
         $deadline = microtime(true) + 4;
         do {
             $waiting = (int) DB::table('performance_schema.data_lock_waits')->count();
@@ -552,6 +558,440 @@ $assert($r[0]['http_status'] === 409 && $r[1]['ok'] && (int) DB::table('products
     && DB::table('stock_management')->where('event_key', 'legacy-replacement:'.$legacyReturn3.':'.DB::table('sales_return_items')->where('sales_return_id', $legacyReturn3)->value('return_item_id'))->count() === 0, 'Blocked legacy replacement changed stock or return state');
 $results['legacy_replacement_vs_checkout'] = $r;
 
+// Phase 2D.1 return restocking concurrency scenarios.
+$adminId = DB::table('users')->where('id', 1)->value('id') ?? DB::table('users')->insertGetId(['name' => 'Race admin', 'email' => 'race-admin@example.invalid', 'password' => 'not-a-real-password'] + $stamp);
+$createRestockableReturn = function (int $stock, int $qty) use ($newProduct, $newCustomer, $prepare, $checkout, $adminId, $stamp) {
+    $p = $newProduct($stock);
+    $v = DB::table('product_variants')->where('product_id', $p)->value('variant_id');
+    $buyer = $newCustomer();
+    $q = $prepare($buyer, $p, 'cod');
+    $order = $checkout->place($buyer, $q['quote_id'], (string) Str::uuid());
+    DB::table('orders')->where('order_id', $order['order_id'])->update(['status' => 'delivered', 'payment_status' => 'paid', 'paid_at' => now()]);
+    DB::table('order_status_logs')->insert(['order_id' => $order['order_id'], 'status' => 'delivered', 'changed_at' => now()] + $stamp);
+    $orderItem = DB::table('order_items')->where('order_id', $order['order_id'])->first();
+    $returnId = app(App\Services\Storefront\ReturnService::class)->request($buyer, [
+        'order_id' => $order['order_id'],
+        'items' => [['product_id' => $p, 'order_item_id' => $orderItem->order_item_id, 'quantity' => $qty]],
+        'return_type' => 'refund',
+        'return_reason' => 'MySQL concurrency test return',
+        'product_condition' => 'unused',
+        'request_key' => (string) Str::uuid(),
+    ]);
+    app(App\Services\Storefront\ReturnService::class)->transition($returnId, 'accepted', $adminId);
+    $returnItemId = DB::table('sales_return_items')->where('sales_return_id', $returnId)->value('return_item_id');
+    $disposition = app(App\Services\Storefront\ReturnDispositionService::class);
+    $disposition->recordReceipt($returnId, $adminId, ['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $returnItemId, 'quantity' => $qty]]]);
+    $disposition->recordInspection($returnId, $adminId, ['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $returnItemId, 'sellable_quantity' => $qty, 'damaged_quantity' => 0, 'rejected_quantity' => 0]]]);
+
+    return [$p, $v, $returnId, $returnItemId];
+};
+
+// 1. Concurrent restocking of the same return item with distinct request keys: exactly one succeeds.
+[$rp, $rv, $rId, $riId] = $createRestockableReturn(2, 1);
+$payload1 = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$payload2 = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$r = $race([['return-restock', $adminId, $rId, $payload1], ['return-restock', $adminId, $rId, $payload2]], $rp);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && count(array_filter($r, fn ($x) => ! $x['ok'] && ($x['status'] ?? 0) === 422)) === 1
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('stock') === 2
+    && (int) DB::table('sales_return_items')->where('return_item_id', $riId)->value('restocked_quantity') === 1
+    && DB::table('stock_management')->where('product_id', $rp)->where('stock_status', 'in_stock')->count() === 1,
+    'Concurrent restocking of same return item double-restocked');
+$results['concurrent_return_restock_distinct_keys'] = $r;
+
+// 2. Concurrent duplicate restock with the SAME request key: idempotent, stock incremented once.
+[$rp, $rv, $rId, $riId] = $createRestockableReturn(2, 1);
+$sharedKey = (string) Str::uuid();
+$dupPayload = json_encode(['request_key' => $sharedKey, 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$r = $race([['return-restock', $adminId, $rId, $dupPayload], ['return-restock', $adminId, $rId, $dupPayload]], $rp);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('stock') === 2
+    && (int) DB::table('sales_return_items')->where('return_item_id', $riId)->value('restocked_quantity') === 1
+    && DB::table('stock_management')->where('event_key', 'return_restock:'.$riId.':'.$sharedKey)->count() === 1
+    && DB::table('sales_return_events')->where('sales_return_id', $rId)->where('action', 'variant_restocked')->count() === 1,
+    'Concurrent duplicate restock request_key failed idempotency');
+$results['concurrent_return_restock_duplicate_key'] = $r;
+
+// 3. Return restocking racing with checkout reservation on the same product/variant.
+[$rp, $rv, $rId, $riId] = $createRestockableReturn(2, 1);
+$buyer = $newCustomer();
+$q = $prepare($buyer, $rp, 'online');
+$restockPayload = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$r = $race([['return-restock', $adminId, $rId, $restockPayload], ['place', $buyer, $q['quote_id'], (string) Str::uuid()]], $rp);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('stock') === 1
+    && (int) DB::table('products')->where('product_id', $rp)->value('stock') === 1,
+    'Return restock versus checkout lost an inventory update');
+$results['return_restock_vs_checkout'] = $r;
+
+// 4. Return restocking racing with admin stock adjustment on the same product/variant.
+[$rp, $rv, $rId, $riId] = $createRestockableReturn(2, 1);
+$restockPayload = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$adjPayload = json_encode(['variant' => $rv, 'delta' => 3, 'key' => 'adj:'.Str::uuid()]);
+$r = $race([['return-restock', $adminId, $rId, $restockPayload], ['adjust', 0, $rp, $adjPayload]], $rp);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('stock') === 5
+    && (int) DB::table('products')->where('product_id', $rp)->value('stock') === 5,
+    'Return restock versus admin adjustment lost an inventory update');
+$results['return_restock_vs_admin_adjust'] = $r;
+
+// 5. Return restocking racing with variant deactivation: stock increments without re-activating variant.
+[$rp, $rv, $rId, $riId] = $createRestockableReturn(2, 1);
+$restockPayload = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$deactPayload = json_encode(['variant' => $rv]);
+$r = $race([['return-restock', $adminId, $rId, $restockPayload], ['deactivate-variant', 0, $rp, $deactPayload]], $rp);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('status') === 0
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('stock') === 2
+    && (int) DB::table('products')->where('product_id', $rp)->value('stock') === 2,
+    'Return restock versus variant deactivation diverged or reactivated variant');
+$results['return_restock_vs_variant_deactivate'] = $r;
+
+// 6. Return restocking racing with product deactivation: product stays inactive and stock reconciles cleanly.
+[$rp, $rv, $rId, $riId] = $createRestockableReturn(2, 1);
+$restockPayload = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => 1]]]);
+$r = $race([['return-restock', $adminId, $rId, $restockPayload], ['deactivate-product', 0, $rp, '']], $rp);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('products')->where('product_id', $rp)->value('status') === 0
+    && (int) DB::table('product_variants')->where('variant_id', $rv)->value('stock') === 2
+    && (int) DB::table('products')->where('product_id', $rp)->value('stock') === 2,
+    'Return restock versus product deactivation diverged or reactivated product');
+$results['return_restock_vs_product_deactivate'] = $r;
+
+// Phase 2D.2 variant exchange & reservation concurrency scenarios (scenarios 36-46).
+config(['storefront.variant_exchange_enabled' => true]);
+$colourBlack = DB::table('clothing_masters')->where('kind', 'colours')->orderBy('id')->value('id')
+    ?? DB::table('clothing_masters')->insertGetId(['kind' => 'colours', 'name' => 'Race Black', 'code' => 'race-blk', 'status' => 1] + $stamp);
+$colourWhite = DB::table('clothing_masters')->where('kind', 'colours')->orderByDesc('id')->where('id', '!=', $colourBlack)->value('id')
+    ?? DB::table('clothing_masters')->insertGetId(['kind' => 'colours', 'name' => 'Race White', 'code' => 'race-wht', 'status' => 1] + $stamp);
+$sizeSmall = $size;
+$sizeMedium = DB::table('sizes')->where('size_id', '!=', $sizeSmall)->value('size_id')
+    ?? DB::table('sizes')->insertGetId(['size_name' => 'M'] + $stamp, 'size_id');
+
+$newExchangeProduct = function (int $origStock, int $replStock) use ($product, $colourBlack, $colourWhite, $sizeSmall, $sizeMedium, $stamp) {
+    $copy = (array) DB::table('products')->where('product_id', $product)->first();
+    unset($copy['product_id']);
+    $copy['stock'] = $origStock + $replStock;
+    $copy['variant_inventory'] = 1;
+    $copy['product_name'] = 'Exchange Concurrent '.Str::uuid();
+
+    $p = DB::table('products')->insertGetId($copy + $stamp, 'product_id');
+    $v1 = DB::table('product_variants')->insertGetId(['product_id' => $p, 'colour_id' => $colourBlack, 'size_id' => $sizeSmall, 'sku' => 'EXR-O-'.$p, 'stock' => $origStock, 'status' => 1] + $stamp, 'variant_id');
+    $v2 = DB::table('product_variants')->insertGetId(['product_id' => $p, 'colour_id' => $colourWhite, 'size_id' => $sizeMedium, 'sku' => 'EXR-R-'.$p, 'stock' => $replStock, 'status' => 1] + $stamp, 'variant_id');
+
+    return [$p, $v1, $v2];
+};
+
+$createExchangeRequest = function (int $c, int $p, int $origVariant, int $replVariant, int $orderQty = 1, int $reqQty = 1) use ($checkout, $stamp) {
+    $a = DB::table('delivery_addresses')->where('customer_id', $c)->value('address_id')
+        ?? DB::table('delivery_addresses')->insertGetId(['customer_id' => $c, 'phone' => '9000000011', 'address_line1' => 'Exchange lane',
+            'city' => 'Test', 'state' => 'kerala (KL)', 'country' => 'India', 'postal_code' => '673001', 'is_default' => true] + $stamp, 'address_id');
+    DB::table('carts')->insert(['user_id' => $c, 'product_id' => $p, 'variant_id' => $origVariant, 'quantity' => $orderQty, 'price' => 1] + $stamp);
+    $q = $checkout->quote($c, $a, '', 'cod');
+    $order = $checkout->place($c, $q['quote_id'], (string) Str::uuid());
+    DB::table('orders')->where('order_id', $order['order_id'])->update(['status' => 'delivered', 'payment_status' => 'paid', 'paid_at' => now()]);
+    DB::table('order_status_logs')->insert(['order_id' => $order['order_id'], 'status' => 'delivered', 'changed_at' => now()] + $stamp);
+    $oiId = DB::table('order_items')->where('order_id', $order['order_id'])->value('order_item_id');
+    $retId = app(App\Services\Storefront\ReturnService::class)->request($c, [
+        'order_id' => $order['order_id'],
+        'items' => [['product_id' => $p, 'order_item_id' => $oiId, 'replacement_variant_id' => $replVariant, 'quantity' => $reqQty]],
+        'return_type' => 'replacement',
+        'return_reason' => 'MySQL concurrency exchange request',
+        'product_condition' => 'unused',
+        'request_key' => (string) Str::uuid(),
+    ]);
+    $riId = (int) DB::table('sales_return_items')->where('sales_return_id', $retId)->value('return_item_id');
+
+    return [$order['order_id'], $oiId, $retId, $riId];
+};
+
+$inspectSellable = function (int $retId, int $riId, int $qty) use ($adminId) {
+    $disp = app(App\Services\Storefront\ReturnDispositionService::class);
+    $disp->recordReceipt($retId, $adminId, ['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'quantity' => $qty]]]);
+    $disp->recordInspection($retId, $adminId, ['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $riId, 'sellable_quantity' => $qty, 'damaged_quantity' => 0, 'rejected_quantity' => 0]]]);
+};
+
+// 2D.2 #1: Two exchanges competing for the final replacement unit: strictly one reserves.
+[$ep, $ev1, $ev2] = $newExchangeProduct(4, 1);
+$ec1 = $newCustomer();
+$ec2 = $newCustomer();
+[, , $er1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+[, , $er2] = $createExchangeRequest($ec2, $ep, $ev1, $ev2);
+$r = $race([['exchange-approve', $adminId, $er1, (string) Str::uuid()], ['exchange-approve', $adminId, $er2, (string) Str::uuid()]], $ep);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && count(array_filter($r, fn ($x) => ! $x['ok'] && ($x['status'] ?? 0) === 409)) === 1
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 0
+    && DB::table('storefront_replacement_reservations')->whereIn('sales_return_id', [$er1, $er2])->where('state', 'reserved')->count() === 1,
+    'Two exchanges competing for final unit failed stock/reservation lock');
+$results['two_exchanges_final_unit'] = $r;
+
+// 2D.2 #2: Exchange reservation racing with checkout reservation on the same replacement variant.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 1);
+$ec1 = $newCustomer();
+$buyer2 = $newCustomer();
+[, , $er1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+$a2 = DB::table('delivery_addresses')->insertGetId(['customer_id' => $buyer2, 'phone' => '9000000011', 'address_line1' => 'Checkout lane',
+    'city' => 'Test', 'state' => 'kerala (KL)', 'country' => 'India', 'postal_code' => '673001', 'is_default' => true] + $stamp, 'address_id');
+DB::table('carts')->insert(['user_id' => $buyer2, 'product_id' => $ep, 'variant_id' => $ev2, 'quantity' => 1, 'price' => 1] + $stamp);
+$q2 = $checkout->quote($buyer2, $a2, '', 'online');
+$r = $race([['exchange-approve', $adminId, $er1, (string) Str::uuid()], ['place', $buyer2, $q2['quote_id'], (string) Str::uuid()]], $ep);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 0,
+    'Exchange reservation vs checkout reservation raced incorrectly');
+$results['exchange_reserve_vs_checkout'] = $r;
+
+// 2D.2 #3: Exchange reservation racing with admin stock adjustment on the replacement variant.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 1);
+$ec1 = $newCustomer();
+[, , $er1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+$adjNeg = json_encode(['variant' => $ev2, 'delta' => -1, 'key' => 'ex-adj:'.Str::uuid()]);
+$r = $race([['exchange-approve', $adminId, $er1, (string) Str::uuid()], ['adjust', 0, $ep, $adjNeg]], $ep);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 0,
+    'Exchange reservation vs admin stock adjustment failed mutual exclusion');
+$results['exchange_reserve_vs_admin_adjust'] = $r;
+
+// 2D.2 #4: Exchange cancellation racing with fulfillment: strictly one wins; stock and order stay consistent.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+$r = $race([['exchange-cancel', $adminId, $er1, (string) Str::uuid()], ['replace', $ec1, $er1, '']], $ep);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && count(array_filter($r, fn ($x) => ! $x['ok'] && ($x['status'] ?? 0) === 409)) === 1
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === (DB::table('sales_returns')->where('return_id', $er1)->value('status') === 'replaced' ? 1 : 2),
+    'Exchange cancellation vs fulfillment diverged');
+$results['exchange_cancel_vs_fulfill'] = $r;
+
+// 2D.2 #5: Reservation expiry racing with fulfillment: expired reservation releases once and fulfillment is blocked.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->update(['expires_at' => now()->subMinute()]);
+$r = $race([['exchange-expire', $adminId, $er1, ''], ['replace', $ec1, $er1, '']], $ep);
+$assert($r[0]['ok'] && ! $r[1]['ok'] && ($r[1]['status'] ?? 0) === 409
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 2
+    && DB::table('sales_returns')->where('return_id', $er1)->value('reissued_order_id') === null
+    && DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->value('state') === 'released',
+    'Expired reservation raced past expiration check');
+$results['exchange_expire_vs_fulfill'] = $r;
+
+// 2D.2 #6: Duplicate exchange approval racing simultaneously: stock deducted once, single reservation created.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+$r = $race([['exchange-approve', $adminId, $er1, (string) Str::uuid()], ['exchange-approve', $adminId, $er1, (string) Str::uuid()]], $ep);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 1
+    && DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->where('state', 'reserved')->count() === 1,
+    'Duplicate exchange approval deducted twice');
+$results['duplicate_exchange_approve'] = $r;
+
+// 2D.2 #7: Duplicate exchange fulfillment racing simultaneously: single replacement order created, no extra stock deduction.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+$r = $race([['replace', $ec1, $er1, ''], ['replace', $ec1, $er1, '']], $ep);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && $r[0]['order_id'] && $r[0]['order_id'] === $r[1]['order_id']
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 1
+    && DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->value('state') === 'committed',
+    'Duplicate exchange fulfillment diverged or double deducted');
+$results['duplicate_exchange_fulfill'] = $r;
+
+// 2D.2 #8: Original-item restocking racing with replacement fulfillment: both succeed safely on original vs replacement variants.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+$restockEx = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $eri1, 'quantity' => 1]]]);
+$r = $race([['return-restock', $adminId, $er1, $restockEx], ['replace', $ec1, $er1, '']], $ep);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $ev1)->value('stock') === 3
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 1
+    && (int) DB::table('products')->where('product_id', $ep)->value('stock') === 4
+    && (int) DB::table('sales_return_items')->where('return_item_id', $eri1)->value('restocked_quantity') === 1
+    && DB::table('sales_returns')->where('return_id', $er1)->value('status') === 'replaced',
+    'Original restocking vs replacement fulfillment race diverged');
+$results['exchange_restock_vs_fulfill'] = $r;
+
+// 2D.2 #9: Variant deactivation racing with exchange approval.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+$deactRepl = json_encode(['variant' => $ev2]);
+$r = $race([['deactivate-variant', 0, $ep, $deactRepl], ['exchange-approve', $adminId, $er1, (string) Str::uuid()]], $ep);
+$approvedAfterDeact = $r[1]['ok'];
+$assert($r[0]['ok'] && (! $approvedAfterDeact ? (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 2 && DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->count() === 0 : (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 1),
+    'Variant deactivation vs exchange approval broke stock or reservation invariants');
+$results['exchange_approve_vs_variant_deactivate'] = $r;
+
+// 2D.2 #10: Competing refund and exchange requests against the same purchased quantity (1 unit ordered).
+[$ep, $ev1, $ev2] = $newExchangeProduct(4, 3);
+$ec1 = $newCustomer();
+$a1 = DB::table('delivery_addresses')->insertGetId(['customer_id' => $ec1, 'phone' => '9000000011', 'address_line1' => 'Quota lane',
+    'city' => 'Test', 'state' => 'kerala (KL)', 'country' => 'India', 'postal_code' => '673001', 'is_default' => true] + $stamp, 'address_id');
+DB::table('carts')->insert(['user_id' => $ec1, 'product_id' => $ep, 'variant_id' => $ev1, 'quantity' => 1, 'price' => 1] + $stamp);
+$q1 = $checkout->quote($ec1, $a1, '', 'cod');
+$o1 = $checkout->place($ec1, $q1['quote_id'], (string) Str::uuid());
+DB::table('orders')->where('order_id', $o1['order_id'])->update(['status' => 'delivered', 'payment_status' => 'paid', 'paid_at' => now()]);
+DB::table('order_status_logs')->insert(['order_id' => $o1['order_id'], 'status' => 'delivered', 'changed_at' => now()] + $stamp);
+$oi1 = DB::table('order_items')->where('order_id', $o1['order_id'])->value('order_item_id');
+$refundReq = json_encode(['order_id' => $o1['order_id'], 'items' => [['product_id' => $ep, 'order_item_id' => $oi1, 'quantity' => 1]],
+    'return_type' => 'refund', 'return_reason' => 'Racing refund request', 'product_condition' => 'unused', 'request_key' => (string) Str::uuid()]);
+$exchReq = json_encode(['order_id' => $o1['order_id'], 'items' => [['product_id' => $ep, 'order_item_id' => $oi1, 'replacement_variant_id' => $ev2, 'quantity' => 1]],
+    'return_type' => 'replacement', 'return_reason' => 'Racing exchange request', 'product_condition' => 'unused', 'request_key' => (string) Str::uuid()]);
+$r = $race([['exchange-request', $ec1, 0, $refundReq], ['exchange-request', $ec1, 0, $exchReq]], null, $ec1);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && count(array_filter($r, fn ($x) => ! $x['ok'] && ($x['status'] ?? 0) === 422)) === 1
+    && DB::table('sales_returns')->where('order_id', $o1['order_id'])->count() === 1,
+    'Competing refund and exchange exceeded purchased quantity');
+$results['competing_refund_vs_exchange_request'] = $r;
+
+// 2D.2 #11: Cross-variant aggregate synchronization (restock on original V1 racing with reserve on replacement V2 of another exchange on same parent product).
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 3);
+$ec1 = $newCustomer();
+$ec2 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+[, , $er2] = $createExchangeRequest($ec2, $ep, $ev1, $ev2);
+$restockV1 = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $eri1, 'quantity' => 1]]]);
+$r = $race([['return-restock', $adminId, $er1, $restockV1], ['exchange-approve', $adminId, $er2, (string) Str::uuid()]], $ep);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $ev1)->value('stock') === 2
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 1
+    && (int) DB::table('products')->where('product_id', $ep)->value('stock') === 3,
+    'Cross-variant restock vs reservation aggregate synchronization drifted');
+$results['cross_variant_aggregate_sync'] = $r;
+
+// Phase 2D.3 targeted concurrency scenarios (scenarios 47-52).
+// 2D.3 #1: Scheduled automatic expiry worker racing with exchange fulfillment: expiry restores once and fulfill fails 409.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->update(['expires_at' => now()->subMinute()]);
+$r = $race([['exchange-expire-batch', 0, 0, ''], ['replace', $ec1, $er1, '']], $ep);
+$assert($r[0]['ok'] && ! $r[1]['ok'] && ($r[1]['status'] ?? 0) === 409
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 2
+    && DB::table('sales_returns')->where('return_id', $er1)->value('reissued_order_id') === null,
+    'Scheduled batch expiry vs fulfillment diverged');
+$results['scheduled_exchange_expiry_vs_fulfill'] = $r;
+
+// 2D.3 #2: Two concurrent scheduled expiry workers racing over the same expired reservation: released strictly once.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->update(['expires_at' => now()->subMinute()]);
+$r = $race([['exchange-expire-batch', 0, 0, ''], ['exchange-expire-batch', 0, 0, '']], $ep);
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 2
+    && DB::table('storefront_replacement_reservations')->where('sales_return_id', $er1)->where('state', 'released')->count() === 1,
+    'Concurrent scheduled expiry workers double released');
+$results['concurrent_expiry_scheduler_workers'] = $r;
+
+// 2D.3 #3: Cancel after complete receipt/inspection racing with fulfillment: strict XOR & unresolved review flag on cancel.
+[$ep, $ev1, $ev2] = $newExchangeProduct(3, 2);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$inspectSellable($er1, $eri1, 1);
+$r = $race([['exchange-cancel', $adminId, $er1, (string) Str::uuid()], ['replace', $ec1, $er1, '']], $ep);
+$rowAfter = DB::table('sales_returns')->where('return_id', $er1)->first();
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && count(array_filter($r, fn ($x) => ! $x['ok'] && ($x['status'] ?? 0) === 409)) === 1
+    && ($rowAfter->status === 'replaced' || ($rowAfter->exchange_status === 'cancelled' && $rowAfter->resolution_status === 'pending_commercial_review')),
+    'Cancel after receipt vs fulfill broke unresolved obligation invariant');
+$results['cancel_after_receipt_vs_fulfill'] = $r;
+
+// 2D.3 #4: Inspection update of second unit racing with restocking of already-inspected first unit.
+[$ep, $ev1, $ev2] = $newExchangeProduct(4, 3);
+$ec1 = $newCustomer();
+[, , $er1, $eri1] = $createExchangeRequest($ec1, $ep, $ev1, $ev2, 2, 2);
+app(App\Services\Storefront\ReplacementService::class)->approveAndReserve($er1, $adminId, (string) Str::uuid());
+$disp = app(App\Services\Storefront\ReturnDispositionService::class);
+$disp->recordReceipt($er1, $adminId, ['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $eri1, 'quantity' => 2]]]);
+$disp->recordInspection($er1, $adminId, ['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $eri1, 'sellable_quantity' => 1, 'damaged_quantity' => 0, 'rejected_quantity' => 0]]]);
+$insp2 = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $eri1, 'sellable_quantity' => 0, 'damaged_quantity' => 1, 'rejected_quantity' => 0]]]);
+$restk1 = json_encode(['request_key' => (string) Str::uuid(), 'items' => [['return_item_id' => $eri1, 'quantity' => 1]]]);
+$r = $race([['return-inspect', $adminId, $er1, $insp2], ['return-restock', $adminId, $er1, $restk1]], null, $ec1);
+$riRow = DB::table('sales_return_items')->where('return_item_id', $eri1)->first();
+$assert($r[0]['ok'] && $r[1]['ok']
+    && (int) $riRow->sellable_quantity === 1
+    && (int) $riRow->damaged_quantity === 1
+    && (int) $riRow->restocked_quantity === 1
+    && (int) DB::table('product_variants')->where('variant_id', $ev1)->value('stock') === 3,
+    'Concurrent inspection and restock diverged');
+$results['inspection_vs_restock_concurrent'] = $r;
+
+// 2D.3 #5: Multi-item exchange reservation rollback when racing against checkout claiming final unit of line 2 target.
+[$ep, $ev1, $ev2] = $newExchangeProduct(4, 2);
+$ev3 = DB::table('product_variants')->insertGetId(['product_id' => $ep, 'colour_id' => $colourBlack, 'size_id' => $sizeMedium, 'sku' => 'EXR-3-'.$ep, 'stock' => 2, 'status' => 1] + $stamp, 'variant_id');
+$ev4 = DB::table('product_variants')->insertGetId(['product_id' => $ep, 'colour_id' => $colourWhite, 'size_id' => $sizeSmall, 'sku' => 'EXR-4-'.$ep, 'stock' => 1, 'status' => 1] + $stamp, 'variant_id');
+DB::table('products')->where('product_id', $ep)->update(['stock' => 9]);
+$ec1 = $newCustomer();
+$a1 = DB::table('delivery_addresses')->insertGetId(['customer_id' => $ec1, 'phone' => '9000000011', 'address_line1' => 'Multi lane',
+    'city' => 'Test', 'state' => 'kerala (KL)', 'country' => 'India', 'postal_code' => '673001', 'is_default' => true] + $stamp, 'address_id');
+DB::table('carts')->insert(['user_id' => $ec1, 'product_id' => $ep, 'variant_id' => $ev1, 'quantity' => 1, 'price' => 1] + $stamp);
+DB::table('carts')->insert(['user_id' => $ec1, 'product_id' => $ep, 'variant_id' => $ev3, 'quantity' => 1, 'price' => 1] + $stamp);
+$qm = $checkout->quote($ec1, $a1, '', 'cod');
+$om = $checkout->place($ec1, $qm['quote_id'], (string) Str::uuid());
+DB::table('orders')->where('order_id', $om['order_id'])->update(['status' => 'delivered', 'payment_status' => 'paid', 'paid_at' => now()]);
+DB::table('order_status_logs')->insert(['order_id' => $om['order_id'], 'status' => 'delivered', 'changed_at' => now()] + $stamp);
+$oiA = DB::table('order_items')->where('order_id', $om['order_id'])->where('variant_id', $ev1)->value('order_item_id');
+$oiB = DB::table('order_items')->where('order_id', $om['order_id'])->where('variant_id', $ev3)->value('order_item_id');
+$multiRet = app(App\Services\Storefront\ReturnService::class)->request($ec1, [
+    'order_id' => $om['order_id'],
+    'items' => [
+        ['product_id' => $ep, 'order_item_id' => $oiA, 'replacement_variant_id' => $ev2, 'quantity' => 1],
+        ['product_id' => $ep, 'order_item_id' => $oiB, 'replacement_variant_id' => $ev4, 'quantity' => 1],
+    ],
+    'return_type' => 'replacement',
+    'return_reason' => 'Multi-item exchange race',
+    'product_condition' => 'unused',
+    'request_key' => (string) Str::uuid(),
+]);
+$buyer3 = $newCustomer();
+$a3 = DB::table('delivery_addresses')->insertGetId(['customer_id' => $buyer3, 'phone' => '9000000011', 'address_line1' => 'Buyer lane',
+    'city' => 'Test', 'state' => 'kerala (KL)', 'country' => 'India', 'postal_code' => '673001', 'is_default' => true] + $stamp, 'address_id');
+DB::table('carts')->insert(['user_id' => $buyer3, 'product_id' => $ep, 'variant_id' => $ev4, 'quantity' => 1, 'price' => 1] + $stamp);
+$q3 = $checkout->quote($buyer3, $a3, '', 'online');
+$r = $race([['exchange-approve', $adminId, $multiRet, (string) Str::uuid()], ['place', $buyer3, $q3['quote_id'], (string) Str::uuid()]], $ep);
+$assert(count(array_filter($r, fn ($x) => $x['ok'])) === 1
+    && ($r[0]['ok'] ? (DB::table('storefront_replacement_reservations')->where('sales_return_id', $multiRet)->where('state', 'reserved')->count() === 2 && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 1 && (int) DB::table('product_variants')->where('variant_id', $ev4)->value('stock') === 0)
+        : (DB::table('storefront_replacement_reservations')->where('sales_return_id', $multiRet)->count() === 0 && (int) DB::table('product_variants')->where('variant_id', $ev2)->value('stock') === 2 && (int) DB::table('product_variants')->where('variant_id', $ev4)->value('stock') === 0)),
+    'Multi-item exchange reservation vs checkout leaked partial reservation');
+$results['multi_item_exchange_atomic_rollback'] = $r;
+
+// 2D.3 #6: Concurrent refund and exchange eligibility requests against qty=2 order (refund=2 vs exchange=1): total requested <= 2.
+[$ep, $ev1, $ev2] = $newExchangeProduct(4, 3);
+$ec1 = $newCustomer();
+$a1 = DB::table('delivery_addresses')->insertGetId(['customer_id' => $ec1, 'phone' => '9000000011', 'address_line1' => 'Eligibility lane',
+    'city' => 'Test', 'state' => 'kerala (KL)', 'country' => 'India', 'postal_code' => '673001', 'is_default' => true] + $stamp, 'address_id');
+DB::table('carts')->insert(['user_id' => $ec1, 'product_id' => $ep, 'variant_id' => $ev1, 'quantity' => 2, 'price' => 1] + $stamp);
+$q1 = $checkout->quote($ec1, $a1, '', 'cod');
+$o1 = $checkout->place($ec1, $q1['quote_id'], (string) Str::uuid());
+DB::table('orders')->where('order_id', $o1['order_id'])->update(['status' => 'delivered', 'payment_status' => 'paid', 'paid_at' => now()]);
+DB::table('order_status_logs')->insert(['order_id' => $o1['order_id'], 'status' => 'delivered', 'changed_at' => now()] + $stamp);
+$oi1 = DB::table('order_items')->where('order_id', $o1['order_id'])->value('order_item_id');
+$ref2 = json_encode(['order_id' => $o1['order_id'], 'items' => [['product_id' => $ep, 'order_item_id' => $oi1, 'quantity' => 2]],
+    'return_type' => 'refund', 'return_reason' => 'Refund all 2 units', 'product_condition' => 'unused', 'request_key' => (string) Str::uuid()]);
+$ex1 = json_encode(['order_id' => $o1['order_id'], 'items' => [['product_id' => $ep, 'order_item_id' => $oi1, 'replacement_variant_id' => $ev2, 'quantity' => 1]],
+    'return_type' => 'replacement', 'return_reason' => 'Exchange 1 of 2 units', 'product_condition' => 'unused', 'request_key' => (string) Str::uuid()]);
+$r = $race([['exchange-request', $ec1, 0, $ref2], ['exchange-request', $ec1, 0, $ex1]], null, $ec1);
+$totalRequested = (int) DB::table('sales_return_items')->where('order_item_id', $oi1)->sum('quantity');
+$assert($totalRequested <= 2 && $totalRequested >= 1, 'Concurrent refund and exchange exceeded purchased quantity');
+$results['concurrent_refund_vs_exchange_eligibility'] = $r;
+
 $drift = DB::table('products as p')->where('p.variant_inventory', 1)
     ->whereRaw('p.stock != (SELECT COALESCE(SUM(v.stock),0) FROM product_variants v WHERE v.product_id = p.product_id)')->count();
 $assert($drift === 0, 'Variant and parent stock diverged');
@@ -563,8 +1003,16 @@ foreach (DB::table('storefront_checkouts')->get() as $record) {
     $breakdown = json_decode($record->breakdown, true, flags: JSON_THROW_ON_ERROR);
     foreach ($breakdown['items'] as $line) {
         $identity = $line['variant_id'] ?? 'p'.$line['product_id'];
-        $prefix = $orderRow->payment_method === 'replacement' ? 'replacement:' : 'reserve:';
-        $movement = DB::table('stock_management')->where('event_key', $prefix.$record->order_id.':'.$identity)->first();
+        if ($orderRow->payment_method === 'replacement') {
+            $res = DB::table('storefront_replacement_reservations')
+                ->where('reissued_order_id', $record->order_id)
+                ->where('replacement_variant_id', $line['variant_id'])
+                ->first();
+            $eventKey = $res ? 'exchange_reserve:'.$res->id : 'replacement:'.$record->order_id.':'.$identity;
+        } else {
+            $eventKey = 'reserve:'.$record->order_id.':'.$identity;
+        }
+        $movement = DB::table('stock_management')->where('event_key', $eventKey)->first();
         $assert($movement && (int) $movement->quantity === (int) $line['quantity'] && $movement->stock_status === 'out_stock', 'Missing or incorrect order inventory movement');
         $release = DB::table('stock_management')->where('event_key', 'release:'.$record->order_id.':'.$identity)->first();
         $released = in_array($record->state, ['released', 'refund_required'], true);
@@ -579,6 +1027,19 @@ foreach (DB::table('storefront_checkouts')->get() as $record) {
     if ($orderRow->payment_method === 'replacement') {
         $assert($record->state === 'committed' && $orderRow->status === 'reissued' && $orderRow->payment_status === 'not_required'
             && DB::table('storefront_financial_entries')->where('order_id', $record->order_id)->count() === 0, 'Replacement order has inconsistent financial or checkout state');
+    }
+}
+foreach (DB::table('storefront_replacement_reservations')->get() as $resRow) {
+    $resMove = DB::table('stock_management')->where('event_key', 'exchange_reserve:'.$resRow->id)->first();
+    $relMove = DB::table('stock_management')->where('event_key', 'exchange_release:'.$resRow->id)->first();
+    $assert($resMove && (int) $resMove->quantity === (int) $resRow->quantity && $resMove->stock_status === 'out_stock', 'Missing or invalid exchange reservation movement');
+    if ($resRow->state === 'released') {
+        $assert($relMove && (int) $relMove->quantity === (int) $resRow->quantity && $relMove->stock_status === 'in_stock', 'Missing or invalid exchange release movement');
+    } else {
+        $assert(! $relMove, 'Active or committed reservation unexpectedly released stock');
+    }
+    if ($resRow->state === 'committed') {
+        $assert($resRow->reissued_order_id && DB::table('orders')->where('order_id', $resRow->reissued_order_id)->where('payment_method', 'replacement')->where('total_amount', 0)->where('payment_status', 'not_required')->whereNull('paid_at')->exists(), 'Committed exchange reservation missing linked zero-charge replacement order');
     }
 }
 file_put_contents($test['directory'].'/mysql-variant-concurrency-results-'.$databaseName.'.json', json_encode($results, JSON_PRETTY_PRINT));
