@@ -19,6 +19,7 @@ class AppServiceProvider extends ServiceProvider
     {
         $this->app->scoped(\App\Services\Storefront\CatalogInvalidation::class);
         $this->app->bind(\App\Services\Storefront\PaymentGateway::class, \App\Services\Storefront\RazorpayTestGateway::class);
+        $this->app->bind(\App\Services\Delivery\DistanceCalculator::class, \App\Services\Delivery\RoadDistanceCalculator::class);
     }
 
     /**
@@ -35,9 +36,11 @@ class AppServiceProvider extends ServiceProvider
             'manage-coupons',
             'manage-offers',
             'manage-delivery',
+            'manage-delivery-charges',
             'manage-policies',
             'manage-content',
             'manage-notifications',
+            'manage-reviews',
             'view-analytics',
             'manage-admins',
         ] as $moduleAbility) {
@@ -86,7 +89,9 @@ class AppServiceProvider extends ServiceProvider
             \Illuminate\Cache\RateLimiting\Limit::perMinute(60)->by($request->ip()),
         ]);
         \Illuminate\Support\Facades\RateLimiter::for('customer-api', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(300)->by($request->user()?->customer_id ?? $request->ip()));
+        \Illuminate\Support\Facades\RateLimiter::for('customer-reviews', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(10)->by(($request->user()?->customer_id ?? 'anon').'|'.$request->ip()));
         \Illuminate\Support\Facades\RateLimiter::for('customer-checkout', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(30)->by($request->user()?->customer_id ?? $request->ip()));
+        \Illuminate\Support\Facades\RateLimiter::for('analytics-ingest', fn ($request) => \Illuminate\Cache\RateLimiting\Limit::perMinute(90)->by(hash('sha256', ($request->input('session_id') ?? '').'|'.$request->ip())));
         Schema::defaultStringLength(200);
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
         Paginator::useBootstrapFive();

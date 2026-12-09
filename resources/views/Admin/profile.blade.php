@@ -1,33 +1,27 @@
 @extends('layouts.app')
-@section('title', 'Vantara | Products')
+@section('title', 'Administrator Profile | Vanthara')
+@section('page_title', 'Administrator Profile')
+@section('topbar_kicker', 'Account')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <div class="container-fluid">
-                    @if (session()->has('message'))
-                        <div class="alert alert-warning alert-dismissible fade show col-5" role="alert">
-                            {{ session('message') }}
-                            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
-                        </div>
-                    @endif
-                    <!-- start page title -->
-                    <div class="row">
-                        <div class="col-12">
-                            <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                                <h4 class="mb-sm-0 font-size-18">Profile</h4>
-
-                                <div class="page-title-right">
-                                    <ol class="breadcrumb m-0">
-                                        <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                        <li class="breadcrumb-item active">Profile</li>
-                                    </ol>
-                                </div>
-
-                            </div>
-                        </div>
+                @if (session()->has('message'))
+                    <div class="alert alert-success alert-dismissible fade show col-12 col-md-6" role="alert">
+                        {{ session('message') }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                     </div>
-                    <!-- end page title -->
+                @endif
+
+                <x-admin.page-header
+                    eyebrow="Account Settings"
+                    title="Administrator Profile"
+                    subtitle="Manage your administrator display name, email, and password."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Profile'],
+                    ]" />
 
                     <div class="row">
                         <div class="col-xl-12 col-lg-12">
@@ -272,7 +266,7 @@
                                                                 <button type="button" class="btn btn-sm btn-light me-2"
                                                                     onclick="history.back();">Cancel</button>
                                                                 <button type="submit"
-                                                                    class="btn btn-sm btn-light">Update</button>
+                                                                    class="btn btn-sm btn-primary">Update</button>
                                                             </div>
                                                         </div>
                                                     </div>
@@ -281,15 +275,12 @@
                                             </div>
                                         </div>
                                     </div>
-                                    <!-- end card body -->
                                 </div>
-                                <!-- end card -->
                             </div>
-                            <!-- end col -->
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
+        <x-footer />
     </div>
 @endsection

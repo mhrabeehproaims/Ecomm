@@ -1,5 +1,7 @@
 @extends('layouts.app')
-@section('title', 'Vantara | Offers')
+@section('title', 'Create Offer | Vanthara Admin')
+@section('topbar_kicker', 'Marketing')
+@section('page_title', 'Create Offer')
 @push('styles')
     <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
 
@@ -74,30 +76,30 @@
         #product_table thead tr td {
             position: sticky;
             top: 0;
-            background-color: #343a40;
-            /* matches .table-dark */
+            background-color: var(--va-plum, #281c28);
+            color: #fff;
             z-index: 2;
         }
 
         .form-section-title {
-            font-size: 1.1rem;
+            font-size: 1.05rem;
             font-weight: 600;
-            color: #333;
-            margin-bottom: 10px;
-            border-left: 4px solid var(--admin-primary);
+            color: var(--va-ink, #25232b);
+            margin-bottom: 12px;
+            border-left: 3px solid var(--va-burgundy, #800b45);
             padding-left: 10px;
         }
 
         .card-custom {
-            border-radius: 10px;
-            border: 1px solid #e3e3e3;
-            box-shadow: 0px 3px 10px rgba(0, 0, 0, 0.05);
+            border-radius: var(--va-radius-card, 14px);
+            border: 1px solid var(--va-border, rgba(37, 35, 43, 0.08));
+            box-shadow: var(--va-shadow-card, 0 2px 10px rgba(40, 28, 40, 0.04));
         }
 
         table thead {
             position: sticky;
             top: 0;
-            background: #212529;
+            background: var(--va-surface-muted, #f6f2ec);
             z-index: 10;
         }
 
@@ -109,23 +111,19 @@
 @section('content')
     <div class="main-content">
         <div class="page-content">
-            <div class="row">
-                <div class="col-12">
-                    <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                        <h4 class="mb-sm-0 font-size-18">Create New Offer</h4>
-
-                        <div class="page-title-right">
-                            <ol class="breadcrumb m-0">
-                                <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                <li class="breadcrumb-item active">Offers</li>
-                            </ol>
-                        </div>
-
-                    </div>
-                </div>
-                <div class="container-fluid bg-white p-4">
-
-                    <div class="card card-custom p-4">
+            <div class="container-fluid">
+                <x-admin.page-header
+                    eyebrow="Marketing"
+                    title="Create New Offer"
+                    subtitle="Configure promotional discounts and product eligibility rules."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => route('home')],
+                        ['label' => 'Offers', 'url' => route('offers.index')],
+                        ['label' => 'Create'],
+                    ]"
+                />
+                <div class="card card-custom p-4">
                         <form action="{{ route('offers.store') }}" method="POST">
                             @csrf
                             <input type="hidden" name="offer_type" value="amount_off_products">
@@ -259,11 +257,9 @@
 
                         </form>
                     </div>
-
                 </div>
             </div>
         </div>
-    </div>
     <x-footer />
 @endsection
 @push('page-scripts')

@@ -3,6 +3,7 @@
 namespace App\Services\Storefront;
 
 use App\Models\Product;
+use App\Services\Delivery\DeliveryChargeService;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -16,30 +17,51 @@ final class CheckoutPricing
         }
         $shipping = 0;
         $snapshot = null;
+        $deliveryQuote = null;
+        $deliveryPolicy = CheckoutAccess::deliveryPolicy();
         if ($address) {
-            $rates = config('storefront.shipping_minor');
             $state = $address->state;
-            // Accept the existing enum or the matching human-readable state name.
-            if (! array_key_exists($state, $rates)) {
-                foreach (array_keys($rates) as $code) {
-                    $label = str_replace('_', ' ', preg_replace('/ \([A-Z]+\)$/', '', $code));
-                    if (strcasecmp($state, $label) === 0) {
-                        $state = $code;
-                        break;
+            if ($deliveryPolicy === CheckoutAccess::DELIVERY_MANUAL) {
+                $shipping = 0;
+                $deliveryQuote = null;
+            } else {
+                $rates = config('storefront.shipping_minor');
+                // Accept the existing enum or the matching human-readable state name.
+                if (! array_key_exists($state, $rates)) {
+                    foreach (array_keys($rates) as $code) {
+                        $label = str_replace('_', ' ', preg_replace('/ \([A-Z]+\)$/', '', $code));
+                        if (strcasecmp($state, $label) === 0) {
+                            $state = $code;
+                            break;
+                        }
                     }
                 }
+                $distanceEnabled = app(DeliveryChargeService::class)->isDistanceDeliveryEnabled();
+                if ($distanceEnabled) {
+                    if (strcasecmp($address->country ?? 'India', 'India') !== 0 || ! preg_match('/^[1-9]\d{5}$/D', $address->postal_code)
+                        || (config('storefront.postal_codes') && ! in_array($address->postal_code, config('storefront.postal_codes'), true))) {
+                        throw ValidationException::withMessages(['address_id' => 'Delivery is not configured for this address.']);
+                    }
+                    $quoted = app(DeliveryChargeService::class)->quoteForAddress($address, $lock);
+                    $shipping = $quoted->chargeMinor;
+                    $deliveryQuote = $quoted->toArray();
+                } else {
+                    if (strcasecmp($address->country ?? 'India', 'India') !== 0 || ! preg_match('/^[1-9]\d{5}$/D', $address->postal_code)
+                        || ! array_key_exists($state, $rates) || ! is_int($rates[$state]) || $rates[$state] < 0
+                        || (config('storefront.postal_codes') && ! in_array($address->postal_code, config('storefront.postal_codes'), true))) {
+                        throw ValidationException::withMessages(['address_id' => 'Delivery is not configured for this address.']);
+                    }
+                    $shipping = $rates[$state];
+                }
             }
-            if (strcasecmp($address->country ?? 'India', 'India') !== 0 || ! preg_match('/^[1-9]\d{5}$/D', $address->postal_code)
-                || ! array_key_exists($state, $rates) || ! is_int($rates[$state]) || $rates[$state] < 0
-                || (config('storefront.postal_codes') && ! in_array($address->postal_code, config('storefront.postal_codes'), true))) {
-                throw ValidationException::withMessages(['address_id' => 'Delivery is not configured for this address.']);
-            }
-            $shipping = $rates[$state];
-            $snapshot = array_intersect_key((array) $address, array_flip(['address_id', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'state', 'country', 'postal_code']));
+            $snapshot = array_intersect_key((array) $address, array_flip(['address_id', 'phone', 'email', 'address_line1', 'address_line2', 'city', 'state', 'country', 'postal_code', 'latitude', 'longitude', 'location_source']));
             $snapshot['state'] = $state;
         }
         if ($method === 'cod' && ! config('storefront.cod_enabled')) {
             throw ValidationException::withMessages(['payment_method' => 'Cash on delivery is not available.']);
+        }
+        if ($lock && $method === 'online' && ! CheckoutAccess::razorpayEnabled()) {
+            throw ValidationException::withMessages(['payment_method' => 'Online Razorpay payments are temporarily disabled. Please select Cash on delivery.']);
         }
         $cartQuery = DB::table('carts')->where('user_id', $customer)->where('quantity', '>', 0)->orderBy('product_id')->orderBy('variant_id')->orderBy('cart_id');
         $cart = ($lock ? $cartQuery->lockForUpdate() : $cartQuery)->get();
@@ -74,20 +96,27 @@ final class CheckoutPricing
             $price = app(\App\Services\Catalogue\ProductPricingService::class)->price($model, $variant);
             $actual = $price['actual_minor'];
             $unit = $price['unit_minor'];
-            $tax = DB::table('tax_schedules')->where('tax_id', $p->tax_schedule_id)->where('status', 1)->first();
-            if (! $tax) {
-                throw ValidationException::withMessages(['tax' => 'A product tax schedule is unavailable.']);
-            }
-            $rate = Money::minor($tax->tax_percentage);
-            if ($rate > 10000) {
-                throw ValidationException::withMessages(['tax' => 'Invalid product tax schedule.']);
-            }
-            $cgst = Money::minor($tax->cgst);
-            $sgst = Money::minor($tax->sgst);
-            $igst = Money::minor($tax->igst);
             $local = ! $snapshot || $snapshot['state'] === config('storefront.origin_state');
-            if (($local && $cgst + $sgst !== $rate) || (! $local && $igst !== $rate)) {
-                throw ValidationException::withMessages(['tax' => 'Product GST components do not match the configured tax rate.']);
+            if ($p->tax_schedule_id === null || (int) $p->tax_schedule_id <= 0) {
+                $rate = 0;
+                $cgst = 0;
+                $sgst = 0;
+                $igst = 0;
+            } else {
+                $tax = DB::table('tax_schedules')->where('tax_id', $p->tax_schedule_id)->where('status', 1)->first();
+                if (! $tax) {
+                    throw ValidationException::withMessages(['tax' => 'A product tax schedule is unavailable.']);
+                }
+                $rate = Money::minor($tax->tax_percentage);
+                if ($rate > 10000) {
+                    throw ValidationException::withMessages(['tax' => 'Invalid product tax schedule.']);
+                }
+                $cgst = Money::minor($tax->cgst);
+                $sgst = Money::minor($tax->sgst);
+                $igst = Money::minor($tax->igst);
+                if (($local && $cgst + $sgst !== $rate) || (! $local && $igst !== $rate)) {
+                    throw ValidationException::withMessages(['tax' => 'Product GST components do not match the configured tax rate.']);
+                }
             }
             $total = $unit * $quantity;
             $subtotal += $total;
@@ -138,7 +167,8 @@ final class CheckoutPricing
 
         return ['currency' => 'INR', 'address' => $snapshot, 'customer_snapshot' => $customerSnapshot, 'payment_method' => $method, 'items' => $lines,
             'subtotal_minor' => $subtotal, 'discount_minor' => $discount, 'tax_minor' => $taxTotal, 'shipping_minor' => $shipping,
-            'total_minor' => $total, 'shipping_tax_minor' => $shippingTax, 'tax_inclusive' => true, 'coupon' => $coupon ? ['id' => $coupon->id, 'code' => $coupon->code, 'type' => $coupon->type, 'value' => $coupon->value] : null];
+            'total_minor' => $total, 'shipping_tax_minor' => $shippingTax, 'tax_inclusive' => true, 'delivery_policy' => $deliveryPolicy, 'delivery' => $deliveryQuote,
+            'coupon' => $coupon ? ['id' => $coupon->id, 'code' => $coupon->code, 'type' => $coupon->type, 'value' => $coupon->value] : null];
     }
 
     private function coupon(int $customer, string $code, int $subtotal, bool $lock): array

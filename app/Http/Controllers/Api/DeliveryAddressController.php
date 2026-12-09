@@ -37,7 +37,30 @@ class DeliveryAddressController extends Controller
     {
         $customer = $request->user()->customer_id;
         $data = $request->validated();
-        $data = array_replace(['email' => null, 'address_line2' => null, 'country' => 'India', 'is_default' => false], $data);
+        $hasCoordinates = array_key_exists('latitude', $data) && $data['latitude'] !== null && $data['latitude'] !== ''
+            && array_key_exists('longitude', $data) && $data['longitude'] !== null && $data['longitude'] !== '';
+        $confirmed = $hasCoordinates && ((bool) ($data['confirm_location'] ?? true));
+        unset($data['confirm_location']);
+        $data = array_replace([
+            'email' => null,
+            'address_line2' => null,
+            'country' => 'India',
+            'is_default' => false,
+            'latitude' => null,
+            'longitude' => null,
+            'location_source' => null,
+        ], $data);
+        if ($hasCoordinates) {
+            $data['latitude'] = round((float) $data['latitude'], 7);
+            $data['longitude'] = round((float) $data['longitude'], 7);
+            $data['location_source'] = $data['location_source'] ?: 'manual';
+            $data['location_confirmed_at'] = $confirmed ? now() : null;
+        } else {
+            $data['latitude'] = null;
+            $data['longitude'] = null;
+            $data['location_source'] = null;
+            $data['location_confirmed_at'] = null;
+        }
         $data['country'] ??= 'India';
         $data['is_default'] = (bool) $data['is_default'];
         DB::transaction(function () use ($customer, $id, $data) {

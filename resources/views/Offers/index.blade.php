@@ -1,30 +1,27 @@
 @extends('layouts.app')
-@section('title', 'Vantara | Offers')
+@section('title', 'Offers | Vanthara')
+@section('page_title', 'Offer Zone')
+@section('topbar_kicker', 'Marketing')
 <link rel="stylesheet" href="{{ asset('assets/css/offerModal.css') }}">
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Offer Managdement</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Offer Master</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                <div class="create-btn py-2">
-                    <button id="btnSelectOffer" class="btn btn-secondary">Create Offer</button>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Marketing · Campaigns"
+                    title="Offer Zone"
+                    subtitle="Manage seasonal markdowns, collection offers, and discount campaigns."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Offer Zone'],
+                    ]">
+                    <x-slot:actions>
+                        <button type="button" id="btnSelectOffer" class="btn btn-primary">
+                            <i class="bx bx-plus me-1" aria-hidden="true"></i> Create Offer
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
                 @session('message')
                     <div class="alert alert-warning alert-dismissible fade show col-12 col-md-8" role="alert">
                         <strong>{{ session('message') }}</strong>

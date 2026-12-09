@@ -1,623 +1,449 @@
 @extends('layouts.app')
-@section('title', 'Dashboard | Vantara')
-@section('content')
-    @push('styles')
-        <style>
-            .dashboard-stat-carousel { position: relative; overflow: hidden; }
-            .dashboard-stat-carousel-track { flex-wrap: nowrap; overflow-x: auto; margin-inline: -12px; padding-inline: 12px 4px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
-            .dashboard-stat-carousel-track > [class*="col-"] { flex: 0 0 33.333333%; max-width: 33.333333%; scroll-snap-align: start; }
-            .dashboard-stat-carousel-track .card { height: calc(100% - 24px); }
-            @media (max-width: 767.98px) { .dashboard-stat-carousel-track > [class*="col-"] { flex-basis: 86%; max-width: 86%; } }
-        </style>
-    @endpush
-    <div class="main-content">
+@section('title', 'Dashboard | Vanthara')
+@section('page_title', 'Dashboard')
+@section('topbar_kicker', 'Commerce Overview')
 
+@section('content')
+    @php
+        $hour = (int) now()->format('G');
+        $greeting = $hour < 12 ? 'Good morning' : ($hour < 17 ? 'Good afternoon' : 'Good evening');
+        $todayLabel = now()->format('l, j F Y');
+    @endphp
+
+    <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
 
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Dashboard</h4>
+                <x-admin.page-header
+                    :eyebrow="'Commerce Overview · ' . $todayLabel"
+                    :title="$greeting . ', ' . auth()->user()->name . '.'"
+                    subtitle="Monitor inventory health, collections, orders, and post-purchase operations."
+                    :editorial="true">
+                    <x-slot:actions>
+                        @can('manage-orders')
+                            <a href="{{ route('orders.index') }}" class="btn btn-light">
+                                <i class="bx bx-shopping-bag me-1" aria-hidden="true"></i> View orders
+                            </a>
+                        @endcan
+                        @can('manage-catalogue')
+                            <a href="{{ route('products.create') }}" class="btn btn-primary">
+                                <i class="bx bx-plus me-1" aria-hidden="true"></i> Add product
+                            </a>
+                        @endcan
+                    </x-slot:actions>
+                </x-admin.page-header>
 
-                            {{-- <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboards</a></li>
-                                    <li class="breadcrumb-item active">Dashboard</li>
-                                </ol>
-                            </div> --}}
-
+                {{-- Restrained Editorial Fashion Collection Banner --}}
+                <section class="va-dash-banner" aria-label="Vanthara collection workspace overview">
+                    <div class="va-dash-banner-copy">
+                        <div class="va-dash-banner-eyebrow">Vanthara Collection Studio</div>
+                        <h3>Curate silhouettes, variants, and seasonal stock in one workspace.</h3>
+                        <p>
+                            Review garment specifications, colour swatches, and variant-level inventory with accurate INR pricing and ledger safeguards.
+                        </p>
+                        <div class="d-flex flex-wrap gap-2">
+                            @can('manage-catalogue')
+                                <a href="{{ route('products.index') }}" class="btn btn-primary btn-sm">
+                                    Manage collection
+                                </a>
+                                <a href="{{ route('clothing-masters.index', 'colours') }}" class="btn btn-light btn-sm">
+                                    Clothing masters
+                                </a>
+                            @endcan
+                            @can('manage-inventory')
+                                <a href="{{ route('stocks.index') }}" class="btn btn-light btn-sm">
+                                    Inventory ledger
+                                </a>
+                            @endcan
                         </div>
                     </div>
+                    <div class="va-dash-banner-visual">
+                        <div>
+                            <div class="va-dash-collection-kicker">Atelier Snapshot</div>
+                            <p class="va-dash-collection-quote">Crafted essentials, transparent stock.</p>
+                        </div>
+                        <div class="va-dash-collection-meta">
+                            @if ($canCatalogue)
+                                <span><strong>{{ $active_products }}</strong> active styles</span>
+                                <span><strong>{{ $active_variants }}</strong> active variants</span>
+                            @endif
+                            @if ($canInventory)
+                                <span><strong>{{ $available_stock }}</strong> sellable units</span>
+                            @endif
+                            @if (! $canCatalogue && ! $canInventory && $canOrders)
+                                <span><strong>{{ $pending_orders }}</strong> open orders</span>
+                            @endif
+                        </div>
+                    </div>
+                </section>
+
+                {{-- Authorized Real-Data KPI Row --}}
+                <div class="va-kpi-grid mb-4">
+                    @if ($canOrders)
+                        <div>
+                            <x-admin.stat-card
+                                label="Net Sales"
+                                :value="$net_sales_display ?? '₹0.00'"
+                                :meta="$net_sales_note"
+                                icon="bx bx-rupee"
+                                tone="sage" />
+                        </div>
+                        <div>
+                            <x-admin.stat-card
+                                label="Orders"
+                                :value="number_format($total_orders)"
+                                :meta="$pending_orders . ' pending · ' . $delivered_orders . ' delivered'"
+                                icon="bx bx-shopping-bag"
+                                tone="burgundy" />
+                        </div>
+                    @endif
+
+                    @if ($canCatalogue)
+                        <div>
+                            <x-admin.stat-card
+                                label="Active Products"
+                                :value="number_format($active_products)"
+                                :meta="$total_products . ' total · ' . $active_variants . ' active variants'"
+                                icon="bx bx-closet"
+                                tone="burgundy" />
+                        </div>
+                    @endif
+
+                    @if ($canInventory)
+                        <div>
+                            <x-admin.stat-card
+                                label="Available Stock"
+                                :value="number_format($available_stock)"
+                                :meta="$low_stock_variants_count . ' low stock · ' . $out_of_stock_variants_count . ' out of stock'"
+                                icon="bx bx-archive"
+                                :tone="$low_stock_variants_count > 0 ? 'gold' : 'sage'" />
+                        </div>
+                    @endif
+
+                    @if ($canReturns)
+                        <div>
+                            <x-admin.stat-card
+                                label="Returns & Exchanges"
+                                :value="number_format($total_return)"
+                                :meta="$open_returns . ' open · ' . $exchange_returns . ' exchanges'"
+                                icon="bx bx-revision"
+                                :tone="$open_returns > 0 ? 'gold' : 'sage'" />
+                        </div>
+                    @endif
+
+                    @if ($canCustomers && ! ($canOrders && $canCatalogue && $canInventory && $canReturns))
+                        <div>
+                            <x-admin.stat-card
+                                label="Customers"
+                                :value="number_format($total_customers)"
+                                meta="Registered customer accounts"
+                                icon="bx bx-group"
+                                tone="burgundy" />
+                        </div>
+                    @endif
                 </div>
-                <!-- end page title -->
 
-                <div class="dashboard-welcome">
-                    <div>
-                        <div class="eyebrow">Your store at a glance</div>
-                        <h2>Welcome back, {{ auth()->user()->name }}.</h2>
-                        <p>Keep an eye on your orders, products, and customers from one place.</p>
-                    </div>
-                    <div class="welcome-actions">
-                        <a href="{{ route('orders.index') }}" class="btn btn-primary">View orders <i class="bx bx-right-arrow-alt ms-1" aria-hidden="true"></i></a>
-                        <a href="{{ route('products.create') }}" class="btn btn-light"><i class="bx bx-plus me-1" aria-hidden="true"></i> Add product</a>
-                    </div>
-                </div>
-
-                <div class="row">
-                    {{-- <div class="col-xl-4"> --}}
-                    {{-- <div class="card overflow-hidden">
-                            <div class="bg-primary-subtle">
-                                <div class="row">
-                                    <div class="col-7">
-                                        <div class="text-primary p-3">
-                                            <h5 class="text-primary">Welcome Back !</h5>
-                                            <p>Skote Dashboard</p>
-                                        </div>
+                <div class="row g-4">
+                    {{-- Recent Fashion Collection Overview --}}
+                    @if ($canCatalogue)
+                        <div class="col-12 {{ $canInventory ? 'col-xl-8' : '' }}">
+                            <div class="card h-100 mb-0">
+                                <div class="card-header d-flex align-items-center justify-content-between">
+                                    <div>
+                                        <h5 class="card-title mb-0">Product Collection</h5>
+                                        <small class="text-muted">Recently updated styles in catalogue</small>
                                     </div>
-                                    <div class="col-5 align-self-end">
-                                        <img src="assets/images/profile-img.png" alt="" class="img-fluid">
-                                    </div>
+                                    <a href="{{ route('products.index') }}" class="btn btn-light btn-sm">View all</a>
                                 </div>
-                            </div>
-                            <div class="card-body pt-0">
-                                <div class="row">
-                                    <div class="col-sm-4">
-                                        <div class="avatar-md profile-user-wid mb-4">
-                                            <img src="assets/images/users/avatar-1.jpg" alt=""
-                                                class="img-thumbnail rounded-circle">
-                                        </div>
-                                        <h5 class="font-size-15 text-truncate">Henry Price</h5>
-                                        <p class="text-muted mb-0 text-truncate">UI/UX Designer</p>
-                                    </div>
-
-                                    <div class="col-sm-8">
-                                        <div class="pt-4">
-
-                                            <div class="row">
-                                                <div class="col-6">
-                                                    <h5 class="font-size-15">125</h5>
-                                                    <p class="text-muted mb-0">Projects</p>
-                                                </div>
-                                                <div class="col-6">
-                                                    <h5 class="font-size-15">$1245</h5>
-                                                    <p class="text-muted mb-0">Revenue</p>
-                                                </div>
-                                            </div>
-                                            <div class="mt-4">
-                                                <a href="javascript: void(0);"
-                                                    class="btn btn-primary waves-effect waves-light btn-sm">View
-                                                    Profile <i class="mdi mdi-arrow-right ms-1"></i></a>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div> --}}
-                    {{-- <div class="card">
-                            <div class="card-body">
-                                <h4 class="card-title mb-4">Monthly Earning</h4>
-                                <div class="row">
-                                    <div class="col-sm-6">
-                                        <p class="text-muted">This month</p>
-                                        <h3>$34,252</h3>
-                                        <p class="text-muted"><span class="text-success me-2"> 12% <i
-                                                    class="mdi mdi-arrow-up"></i> </span> From previous period</p>
-
-                                        <div class="mt-4">
-                                            <a href="javascript: void(0);"
-                                                class="btn btn-primary waves-effect waves-light btn-sm">View More
-                                                <i class="mdi mdi-arrow-right ms-1"></i></a>
-                                        </div>
-                                    </div>
-                                    <div class="col-sm-6">
-                                        <div class="mt-4 mt-sm-0">
-                                            <div id="radialBar-chart" data-colors='["--bs-primary"]' class="apex-charts">
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                                <p class="text-muted mb-0">We craft digital, graphic and dimensional thinking.</p>
-                            </div>
-                        </div> --}}
-                    {{-- </div> --}}
-                    <div class="col-xl-12">
-                        <div class="dashboard-stat-carousel" aria-label="Dashboard statistics carousel">
-                        <div class="dashboard-stat-carousel-track row">
-                            <div class="col-md-4">
-                                <div class="card mini-stats-wid">
-                                    <div class="card-body">
-                                        <div class="d-flex">
-                                            <div class="flex-grow-1">
-                                                <p class="text-muted fw-medium">Sales</p>
-                                                <h4 class="mb-0">$35, 723</h4>
-                                            </div>
-
-                                            <div class="flex-shrink-0 align-self-center ">
-                                                <div class="avatar-sm rounded-circle bg-primary mini-stat-icon">
-                                                    <span class="avatar-title rounded-circle bg-primary">
-                                                        <i class="bx bx-archive-in font-size-24"></i>
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="col-md-4">
-                                <div class="card mini-stats-wid">
-                                    <div class="card-body">
-                                        <div class="d-flex">
-                                            <div class="flex-grow-1">
-                                                <p class="text-muted fw-medium">Total Orders</p>
-                                                <h4 class="mb-0">{{ $total_orders ?? '' }}</h4>
-
-                                            </div>
-
-                                            <div class="flex-shrink-0 align-self-center">
-                                                <div class="mini-stat-icon avatar-sm rounded-circle bg-primary">
-                                                    <span class="avatar-title">
-                                                        <i class="bx bx-copy-alt font-size-24"></i>
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="card mini-stats-wid">
-                                    <div class="card-body">
-                                        <div class="d-flex">
-                                            <div class="flex-grow-1">
-                                                <p class="text-muted fw-medium">Total Returns</p>
-                                                <h4 class="mb-0">{{ $total_return ?? '' }}</h4>
-                                            </div>
-
-                                            <div class="flex-shrink-0 align-self-center">
-                                                <div class="mini-stat-icon avatar-sm rounded-circle bg-primary">
-                                                    <span class="avatar-title">
-                                                        <i class="bx bx-copy-alt font-size-24"></i>
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="card mini-stats-wid">
-                                    <div class="card-body">
-                                        <div class="d-flex">
-                                            <div class="flex-grow-1">
-                                                <p class="text-muted fw-medium">Monthly Earnings</p>
-                                                <h4 class="mb-0">$16.2</h4>
-                                            </div>
-
-                                            <div class="flex-shrink-0 align-self-center">
-                                                <div class="avatar-sm rounded-circle bg-primary mini-stat-icon">
-                                                    <span class="avatar-title rounded-circle bg-primary">
-                                                        <i class="bx bx-purchase-tag-alt font-size-24"></i>
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        </div>
-                        <!-- end row -->
-
-                        {{-- <div class="card">
-                            <div class="card-body">
-                                <div class="d-sm-flex flex-wrap">
-                                    <h4 class="card-title mb-4">Email Sent</h4>
-                                    <div class="ms-auto">
-                                        <ul class="nav nav-pills">
-                                            <li class="nav-item">
-                                                <a class="nav-link" href="#">Week</a>
-                                            </li>
-                                            <li class="nav-item">
-                                                <a class="nav-link" href="#">Month</a>
-                                            </li>
-                                            <li class="nav-item">
-                                                <a class="nav-link active" href="#">Year</a>
-                                            </li>
-                                        </ul>
-                                    </div>
-                                </div>
-
-                                <div id="stacked-column-chart" class="apex-charts"
-                                    data-colors='["--bs-primary", "--bs-warning", "--bs-success"]' dir="ltr">
-                                </div>
-                            </div>
-                        </div> --}}
-                    </div>
-                </div>
-                <!-- end row -->
-
-                {{-- <div class="row">
-                    <div class="col-xl-4">
-                        <div class="card">
-                            <div class="card-body">
-                                <h4 class="card-title mb-4">Social Source</h4>
-                                <div class="text-center">
-                                    <div class="avatar-sm mx-auto mb-4">
-                                        <span class="avatar-title rounded-circle bg-primary-subtle font-size-24">
-                                            <i class="mdi mdi-facebook text-primary"></i>
-                                        </span>
-                                    </div>
-                                    <p class="font-16 text-muted mb-2"></p>
-                                    <h5><a href="javascript: void(0);" class="text-dark">Facebook - <span
-                                                class="text-muted font-16">125 sales</span> </a></h5>
-                                    <p class="text-muted">Maecenas nec odio et ante tincidunt tempus. Donec vitae
-                                        sapien ut libero venenatis faucibus tincidunt.</p>
-                                    <a href="javascript: void(0);" class="text-primary font-16">Learn more <i
-                                            class="mdi mdi-chevron-right"></i></a>
-                                </div>
-                                <div class="row mt-4">
-                                    <div class="col-4">
-                                        <div class="social-source text-center mt-3">
-                                            <div class="avatar-xs mx-auto mb-3">
-                                                <span class="avatar-title rounded-circle bg-primary font-size-16">
-                                                    <i class="mdi mdi-facebook text-white"></i>
-                                                </span>
-                                            </div>
-                                            <h5 class="font-size-15">Facebook</h5>
-                                            <p class="text-muted mb-0">125 sales</p>
-                                        </div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="social-source text-center mt-3">
-                                            <div class="avatar-xs mx-auto mb-3">
-                                                <span class="avatar-title rounded-circle bg-info font-size-16">
-                                                    <i class="mdi mdi-twitter text-white"></i>
-                                                </span>
-                                            </div>
-                                            <h5 class="font-size-15">Twitter</h5>
-                                            <p class="text-muted mb-0">112 sales</p>
-                                        </div>
-                                    </div>
-                                    <div class="col-4">
-                                        <div class="social-source text-center mt-3">
-                                            <div class="avatar-xs mx-auto mb-3">
-                                                <span class="avatar-title rounded-circle bg-pink font-size-16">
-                                                    <i class="mdi mdi-instagram text-white"></i>
-                                                </span>
-                                            </div>
-                                            <h5 class="font-size-15">Instagram</h5>
-                                            <p class="text-muted mb-0">104 sales</p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-xl-4">
-                        <div class="card">
-                            <div class="card-body">
-                                <h4 class="card-title mb-5">Activity</h4>
-                                <ul class="verti-timeline list-unstyled">
-                                    <li class="event-list">
-                                        <div class="event-timeline-dot">
-                                            <i class="bx bx-right-arrow-circle font-size-18"></i>
-                                        </div>
-                                        <div class="d-flex">
-                                            <div class="flex-shrink-0 me-3">
-                                                <h5 class="font-size-14">22 Nov <i
-                                                        class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i>
-                                                </h5>
-                                            </div>
-                                            <div class="flex-grow-1">
-                                                <div>
-                                                    Responded to need “Volunteer Activities
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </li>
-                                    <li class="event-list">
-                                        <div class="event-timeline-dot">
-                                            <i class="bx bx-right-arrow-circle font-size-18"></i>
-                                        </div>
-                                        <div class="d-flex">
-                                            <div class="flex-shrink-0 me-3">
-                                                <h5 class="font-size-14">17 Nov <i
-                                                        class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i>
-                                                </h5>
-                                            </div>
-                                            <div class="flex-grow-1">
-                                                <div>
-                                                    Everyone realizes why a new common language would be
-                                                    desirable... <a href="javascript: void(0);">Read more</a>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </li>
-                                    <li class="event-list active">
-                                        <div class="event-timeline-dot">
-                                            <i class="bx bxs-right-arrow-circle font-size-18 bx-fade-right"></i>
-                                        </div>
-                                        <div class="d-flex">
-                                            <div class="flex-shrink-0 me-3">
-                                                <h5 class="font-size-14">15 Nov <i
-                                                        class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i>
-                                                </h5>
-                                            </div>
-                                            <div class="flex-grow-1">
-                                                <div>
-                                                    Joined the group “Boardsmanship Forum”
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </li>
-                                    <li class="event-list">
-                                        <div class="event-timeline-dot">
-                                            <i class="bx bx-right-arrow-circle font-size-18"></i>
-                                        </div>
-                                        <div class="d-flex">
-                                            <div class="flex-shrink-0 me-3">
-                                                <h5 class="font-size-14">12 Nov <i
-                                                        class="bx bx-right-arrow-alt font-size-16 text-primary align-middle ms-2"></i>
-                                                </h5>
-                                            </div>
-                                            <div class="flex-grow-1">
-                                                <div>
-                                                    Responded to need “In-Kind Opportunity”
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </li>
-                                </ul>
-                                <div class="text-center mt-4"><a href="javascript: void(0);"
-                                        class="btn btn-primary waves-effect waves-light btn-sm">View More <i
-                                            class="mdi mdi-arrow-right ms-1"></i></a></div>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="col-xl-4">
-                        <div class="card">
-                            <div class="card-body">
-                                <h4 class="card-title mb-4">Top Cities Selling Product</h4>
-
-                                <div class="text-center">
-                                    <div class="mb-4">
-                                        <i class="bx bx-map-pin text-primary display-4"></i>
-                                    </div>
-                                    <h3>1,456</h3>
-                                    <p>San Francisco</p>
-                                </div>
-
-                                <div class="table-responsive mt-4">
-                                    <table class="table align-middle table-nowrap">
-                                        <tbody>
-                                            <tr>
-                                                <td style="width: 30%">
-                                                    <p class="mb-0">San Francisco</p>
-                                                </td>
-                                                <td style="width: 25%">
-                                                    <h5 class="mb-0">1,456</h5>
-                                                </td>
-                                                <td>
-                                                    <div class="progress bg-transparent progress-sm">
-                                                        <div class="progress-bar bg-primary rounded" role="progressbar"
-                                                            style="width: 94%" aria-valuenow="94" aria-valuemin="0"
-                                                            aria-valuemax="100"></div>
+                                <div class="card-body">
+                                    @if ($recent_products->isEmpty())
+                                        <x-admin.empty-state
+                                            icon="bx bx-closet"
+                                            title="No products in catalogue"
+                                            description="Add your first clothing style with colours, sizes, and variant stock."
+                                            :actionUrl="route('products.create')"
+                                            actionLabel="Add product" />
+                                    @else
+                                        <div class="va-collection-grid">
+                                            @foreach ($recent_products as $prod)
+                                                @php
+                                                    $activeVars = $prod->variants->where('status', true);
+                                                    $prodStock = $prod->variant_inventory ? $activeVars->sum('stock') : (int) $prod->stock;
+                                                    $displayPrice = $prod->special_price > 0 ? $prod->special_price : ($prod->retail > 0 ? $prod->retail : $prod->mrp);
+                                                @endphp
+                                                <a href="{{ route('products.edit', $prod->product_id) }}" class="va-collection-tile">
+                                                    <div class="va-collection-media">
+                                                        @if ($prod->primaryImage)
+                                                            <img src="{{ $prod->primaryImage->image_url }}" alt="{{ $prod->product_name }}">
+                                                        @else
+                                                            <div class="va-collection-media-empty">
+                                                                <i class="bx bx-image" aria-hidden="true"></i>
+                                                            </div>
+                                                        @endif
                                                     </div>
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>
-                                                    <p class="mb-0">Los Angeles</p>
-                                                </td>
-                                                <td>
-                                                    <h5 class="mb-0">1,123</h5>
-                                                </td>
-                                                <td>
-                                                    <div class="progress bg-transparent progress-sm">
-                                                        <div class="progress-bar bg-success rounded" role="progressbar"
-                                                            style="width: 82%" aria-valuenow="82" aria-valuemin="0"
-                                                            aria-valuemax="100"></div>
+                                                    <div class="va-collection-body">
+                                                        <div class="va-collection-name">{{ $prod->product_name }}</div>
+                                                        <div class="va-collection-meta">
+                                                            <span class="va-tabular fw-semibold text-dark">₹{{ number_format((float) $displayPrice, 2) }}</span>
+                                                            <span>{{ $prodStock }} in stock</span>
+                                                        </div>
                                                     </div>
-                                                </td>
-                                            </tr>
-                                            <tr>
-                                                <td>
-                                                    <p class="mb-0">San Diego</p>
-                                                </td>
-                                                <td>
-                                                    <h5 class="mb-0">1,026</h5>
-                                                </td>
-                                                <td>
-                                                    <div class="progress bg-transparent progress-sm">
-                                                        <div class="progress-bar bg-warning rounded" role="progressbar"
-                                                            style="width: 70%" aria-valuenow="70" aria-valuemin="0"
-                                                            aria-valuemax="100"></div>
-                                                    </div>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div> --}}
-                <!-- end row -->
-
-                <div class="row">
-                    <div class="col-lg-12">
-                        <div class="card">
-                            <div class="card-body">
-                                <h4 class="card-title mb-4">Latest 5 Orders</h4>
-                                <div class="table-responsive">
-                                    <table class="table align-middle table-nowrap mb-0">
-                                        <thead class="table-light">
-                                            <tr class="text-center">
-                                                <th class="text-start" style="width: 5%">#</th>
-                                                <th class="text-start" style="width: 10%">Order ID</th>
-                                                <th class="text-start" style="width: 10%">Order Ref.</th>
-                                                <th class="text-start" style="width: 10%">Date and Time</th>
-                                                <th class="text-start" style="width: 15%">Customer Name</th>
-                                                <th class="text-start" style="width: 10%">Contact</th>
-                                                <th class="text-start" style="width: 10%">Total Amount</th>
-                                                <th class="text-start" style="width: 8%">Payment Status</th>
-                                                {{-- <th class="text-start" style="width: 12%">Item Count</th> --}}
-                                                <th class="text-start" style="width: 12%">Order Status</th>
-                                                <th class="text-start" style="width: 20%">Action</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            @foreach ($last_five_orders as $order)
-                                                <tr>
-                                                    <td class="text-center">
-                                                        {{ $loop->index + 1 }}
-                                                    </td>
-                                                    <td>#VAN{{ str_pad($order->order_id, 7, '0', STR_PAD_LEFT) }}</td>
-
-
-
-                                                    <td>{!! $order->reference_order_id
-                                                        ? '<span class="badge bg-warning text-dark fw-bold">#VAN' .
-                                                            str_pad($order->reference_order_id, 7, '0', STR_PAD_LEFT) .
-                                                            '</span>'
-                                                        : '<span class="badge bg-success text-white">New Order</span>' !!}</td>
-
-
-
-                                                    <td class="text-start">{{ $order->created_at?->format('d-m-Y') }}</td>
-                                                    <td class="text-start">
-                                                        {{ $order->customer?->first_name ?? ('' . ' ' . $order->customer?->last_name ?? '') }}
-                                                    </td>
-                                                    <td class="text-start">{{ $order->customer->phone ?? '' }}</td>
-                                                    <td class="text-center">₹{{ $order->total_amount }}</td>
-                                                    <td class="text-start">{{ $order->payment_status ?? '' }}</td>
-                                                    {{-- <td class="text-start">{{ $order->items_count ?? '' }}</td> --}}
-                                                    <td class="text-start">
-                                                        {{ ucwords($order->status) ?? '' }}
-                                                    </td>
-                                                    <td class="text-start">
-                                                        {{-- <button class="btn BtnDelete m-0"
-                                                        data-id="{{ encrypt($order->id) }}"
-                                                        data-name="{{ $order->name }}">
-                                                        <i class="fa fa-trash" aria-hidden="true"></i></button> --}}
-                                                        {{-- <button class="btn btn-sm">Generate Invoice</button> --}}
-                                                        <a href="{{ route('order.show', encrypt($order->order_id)) }}"
-                                                            class="btn btn-light btn-sm">
-                                                            Order details
-                                                        </a>
-                                                    </td>
-                                                </tr>
+                                                </a>
                                             @endforeach
-                                        </tbody>
-                                    </table>
+                                        </div>
+                                    @endif
                                 </div>
-                                <!-- end table-responsive -->
-                                <a href="{{ route('orders.index') }}" class="text-end pt-1">View more..</a>
-
                             </div>
                         </div>
-                    </div>
-                </div>
-                <!-- end row -->
-            </div>
-            <!-- container-fluid -->
-        </div>
-        <!-- End Page-content -->
+                    @endif
 
-        <!-- Transaction Modal -->
-        <div class="modal fade transaction-detailModal" tabindex="-1" role="dialog"
-            aria-labelledby="transaction-detailModalLabel" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered" role="document">
-                <div class="modal-content">
-                    <div class="modal-header">
-                        <h5 class="modal-title" id="transaction-detailModalLabel">Order Details</h5>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-                    </div>
-                    <div class="modal-body">
-                        <p class="mb-2">Product id: <span class="text-primary">#SK2540</span></p>
-                        <p class="mb-4">Billing Name: <span class="text-primary">Neal Matthews</span></p>
+                    {{-- Low-Stock Variant Watchlist & Order Status Breakdown --}}
+                    @if ($canInventory || $canOrders)
+                        <div class="col-12 {{ $canCatalogue ? 'col-xl-4' : '' }} d-flex flex-column gap-4">
+                            @if ($canInventory)
+                                <div class="card mb-0">
+                                    <div class="card-header d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <h5 class="card-title mb-0">Low-Stock Variants</h5>
+                                            <small class="text-muted">At or below minimum threshold</small>
+                                        </div>
+                                        <a href="{{ route('stocks.index') }}" class="btn btn-light btn-sm">Inventory</a>
+                                    </div>
+                                    <div class="card-body">
+                                        @if ($low_stock_variants->isEmpty())
+                                            <x-admin.empty-state
+                                                icon="bx bx-check-circle"
+                                                title="All variant stock healthy"
+                                                description="No active variants are currently at or below their minimum stock threshold." />
+                                        @else
+                                            <div class="d-flex flex-column gap-2">
+                                                @foreach ($low_stock_variants as $variant)
+                                                    <a href="{{ route('stocks.show', $variant->product_id) }}"
+                                                       class="d-flex align-items-center justify-content-between gap-2 p-2 rounded border text-decoration-none text-reset">
+                                                        <div class="d-flex align-items-center gap-2 min-w-0">
+                                                            @if ($variant->product?->primaryImage)
+                                                                <img src="{{ $variant->product->primaryImage->image_url }}"
+                                                                     alt=""
+                                                                     width="36"
+                                                                     height="44"
+                                                                     class="rounded object-fit-cover flex-shrink-0">
+                                                            @endif
+                                                            <div class="min-w-0">
+                                                                <div class="fw-semibold text-truncate" style="font-size: 13px;">
+                                                                    {{ $variant->product?->product_name ?? 'Product #' . $variant->product_id }}
+                                                                </div>
+                                                                <div class="text-muted text-truncate" style="font-size: 11.5px;">
+                                                                    {{ $variant->sku }}
+                                                                    @if ($variant->colour || $variant->size)
+                                                                        · {{ trim(($variant->colour?->name ?? '') . ' / ' . ($variant->size?->size_name ?? ''), ' /') }}
+                                                                    @endif
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <x-admin.status-badge
+                                                            :label="$variant->stock . ' left'"
+                                                            :tone="(int) $variant->stock <= 0 ? 'danger' : 'gold'" />
+                                                    </a>
+                                                @endforeach
+                                            </div>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
 
-                        <div class="table-responsive">
-                            <table class="table align-middle table-nowrap">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Product</th>
-                                        <th scope="col">Product Name</th>
-                                        <th scope="col">Price</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    <tr>
-                                        <th scope="row">
-                                            <div>
-                                                <img src="assets/images/product/img-7.png" alt=""
-                                                    class="avatar-sm">
+                            @if ($canOrders)
+                                <div class="card mb-0">
+                                    <div class="card-header d-flex align-items-center justify-content-between">
+                                        <div>
+                                            <h5 class="card-title mb-0">Order Pipeline</h5>
+                                            <small class="text-muted">Current order status distribution</small>
+                                        </div>
+                                        <a href="{{ route('orders.index') }}" class="btn btn-light btn-sm">Orders</a>
+                                    </div>
+                                    <div class="card-body">
+                                        @if (empty($order_status_counts))
+                                            <p class="text-muted small mb-0">No orders recorded yet.</p>
+                                        @else
+                                            <div class="d-flex flex-column gap-2">
+                                                @foreach ($order_status_counts as $statusKey => $statusCount)
+                                                    @php
+                                                        $tone = match ($statusKey) {
+                                                            'delivered' => 'sage',
+                                                            'rejected', 'cancelled' => 'danger',
+                                                            'ordered', 'confirmed', 'processing' => 'gold',
+                                                            default => 'info',
+                                                        };
+                                                    @endphp
+                                                    <div class="d-flex align-items-center justify-content-between py-1 border-bottom">
+                                                        <span class="text-capitalize fw-medium">{{ str_replace('_', ' ', $statusKey) }}</span>
+                                                        <x-admin.status-badge :label="number_format($statusCount)" :tone="$tone" />
+                                                    </div>
+                                                @endforeach
                                             </div>
-                                        </th>
-                                        <td>
-                                            <div>
-                                                <h5 class="text-truncate font-size-14">Wireless Headphone (Black)
-                                                </h5>
-                                                <p class="text-muted mb-0">$ 225 x 1</p>
-                                            </div>
-                                        </td>
-                                        <td>$ 255</td>
-                                    </tr>
-                                    <tr>
-                                        <th scope="row">
-                                            <div>
-                                                <img src="assets/images/product/img-4.png" alt=""
-                                                    class="avatar-sm">
-                                            </div>
-                                        </th>
-                                        <td>
-                                            <div>
-                                                <h5 class="text-truncate font-size-14">Phone patterned cases</h5>
-                                                <p class="text-muted mb-0">$ 145 x 1</p>
-                                            </div>
-                                        </td>
-                                        <td>$ 145</td>
-                                    </tr>
-                                    <tr>
-                                        <td colspan="2">
-                                            <h6 class="m-0 text-right">Sub Total:</h6>
-                                        </td>
-                                        <td>
-                                            $ 400
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td colspan="2">
-                                            <h6 class="m-0 text-right">Shipping:</h6>
-                                        </td>
-                                        <td>
-                                            Free
-                                        </td>
-                                    </tr>
-                                    <tr>
-                                        <td colspan="2">
-                                            <h6 class="m-0 text-right">Total:</h6>
-                                        </td>
-                                        <td>
-                                            $ 400
-                                        </td>
-                                    </tr>
-                                </tbody>
-                            </table>
+                                        @endif
+                                    </div>
+                                </div>
+                            @endif
                         </div>
-                    </div>
-                    <div class="modal-footer">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                    </div>
+                    @endif
+
+                    {{-- Recent Orders Table (Authorized Only) --}}
+                    @if ($canOrders)
+                        <div class="col-12">
+                            <div class="card mb-0">
+                                <div class="card-header d-flex align-items-center justify-content-between">
+                                    <div>
+                                        <h5 class="card-title mb-0">Recent Orders</h5>
+                                        <small class="text-muted">Latest customer purchases &amp; fulfillment status</small>
+                                    </div>
+                                    <a href="{{ route('orders.index') }}" class="btn btn-light btn-sm">All orders</a>
+                                </div>
+                                <div class="card-body p-0">
+                                    @if ($last_five_orders->isEmpty())
+                                        <x-admin.empty-state
+                                            icon="bx bx-shopping-bag"
+                                            title="No orders yet"
+                                            description="New customer orders will appear here with payment, snapshot, and delivery status." />
+                                    @else
+                                        <div class="table-responsive">
+                                            <table class="table align-middle mb-0">
+                                                <thead>
+                                                    <tr>
+                                                        <th>Order</th>
+                                                        <th>Type</th>
+                                                        <th>Date</th>
+                                                        <th>Customer</th>
+                                                        <th>Items</th>
+                                                        <th>Total</th>
+                                                        <th>Payment</th>
+                                                        <th>Status</th>
+                                                        <th class="text-end">Action</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    @foreach ($last_five_orders as $order)
+                                                        @php
+                                                            $payTone = $order->payment_status === 'paid' ? 'sage' : ($order->payment_status === 'refunded' ? 'danger' : 'gold');
+                                                            $ordTone = match ($order->status) {
+                                                                'delivered' => 'sage',
+                                                                'rejected', 'cancelled' => 'danger',
+                                                                'despatched', 'ontransist' => 'info',
+                                                                default => 'gold',
+                                                            };
+                                                            $firstItem = $order->items->first();
+                                                        @endphp
+                                                        <tr>
+                                                            <td class="fw-semibold va-tabular">#VAN{{ str_pad($order->order_id, 7, '0', STR_PAD_LEFT) }}</td>
+                                                            <td>
+                                                                @if ($order->reference_order_id)
+                                                                    <x-admin.status-badge :label="'Exchange #VAN' . str_pad($order->reference_order_id, 7, '0', STR_PAD_LEFT)" tone="burgundy" />
+                                                                @else
+                                                                    <x-admin.status-badge label="New order" tone="sage" />
+                                                                @endif
+                                                            </td>
+                                                            <td class="text-muted">{{ $order->created_at?->format('d M Y') }}</td>
+                                                            <td>
+                                                                <div class="fw-medium">{{ trim(($order->customer?->first_name ?? '') . ' ' . ($order->customer?->last_name ?? '')) ?: 'Customer' }}</div>
+                                                                <small class="text-muted">{{ $order->customer?->phone ?? '' }}</small>
+                                                            </td>
+                                                            <td>
+                                                                <div class="d-flex align-items-center gap-2">
+                                                                    @if ($firstItem?->product?->primaryImage)
+                                                                        <img src="{{ $firstItem->product->primaryImage->image_url }}" alt="" width="30" height="38" class="rounded object-fit-cover">
+                                                                    @endif
+                                                                    <span class="text-muted small">{{ $order->items->count() }} {{ \Illuminate\Support\Str::plural('item', $order->items->count()) }}</span>
+                                                                </div>
+                                                            </td>
+                                                            <td class="fw-semibold va-tabular">₹{{ number_format((float) $order->total_amount, 2) }}</td>
+                                                            <td><x-admin.status-badge :label="ucwords((string) ($order->payment_status ?? 'unpaid'))" :tone="$payTone" /></td>
+                                                            <td><x-admin.status-badge :label="ucwords((string) ($order->status ?? 'ordered'))" :tone="$ordTone" /></td>
+                                                            <td class="text-end">
+                                                                <a href="{{ route('order.show', encrypt($order->order_id)) }}" class="btn btn-light btn-sm">
+                                                                    Order details
+                                                                </a>
+                                                            </td>
+                                                        </tr>
+                                                    @endforeach
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    @endif
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    {{-- Recent Returns & Quick Actions for Return-Only / Scoped Staff --}}
+                    @if ($canReturns && $recent_returns->isNotEmpty())
+                        <div class="col-12">
+                            <div class="card mb-0">
+                                <div class="card-header d-flex align-items-center justify-content-between">
+                                    <div>
+                                        <h5 class="card-title mb-0">Recent Returns &amp; Exchanges</h5>
+                                        <small class="text-muted">Latest return requests requiring receipt or inspection</small>
+                                    </div>
+                                    <a href="{{ route('sales-return.index') }}" class="btn btn-light btn-sm">All returns</a>
+                                </div>
+                                <div class="card-body p-0">
+                                    <div class="table-responsive">
+                                        <table class="table align-middle mb-0">
+                                            <thead>
+                                                <tr>
+                                                    <th>Return</th>
+                                                    <th>Order</th>
+                                                    <th>Customer</th>
+                                                    <th>Type</th>
+                                                    <th>Status</th>
+                                                    <th class="text-end">Action</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                @foreach ($recent_returns as $ret)
+                                                    <tr>
+                                                        <td class="fw-semibold va-tabular">#RET-{{ str_pad($ret->return_id, 5, '0', STR_PAD_LEFT) }}</td>
+                                                        <td class="text-muted va-tabular">#VAN{{ str_pad($ret->order_id, 7, '0', STR_PAD_LEFT) }}</td>
+                                                        <td>{{ trim(($ret->customer?->first_name ?? '') . ' ' . ($ret->customer?->last_name ?? '')) ?: 'Customer' }}</td>
+                                                        <td>
+                                                            <x-admin.status-badge
+                                                                :label="$ret->is_variant_exchange ? 'Variant Exchange' : ucwords($ret->return_type ?? 'Refund')"
+                                                                :tone="$ret->is_variant_exchange ? 'burgundy' : 'neutral'" />
+                                                        </td>
+                                                        <td>
+                                                            <x-admin.status-badge
+                                                                :label="\Illuminate\Support\Str::headline($ret->status ?? 'requested')"
+                                                                :tone="in_array($ret->status, ['refunded', 'replaced', 'accepted'], true) ? 'sage' : (in_array($ret->status, ['rejected', 'cancelled'], true) ? 'danger' : 'gold')" />
+                                                        </td>
+                                                        <td class="text-end">
+                                                            <a href="{{ route('sales-return.show', encrypt($ret->return_id)) }}" class="btn btn-light btn-sm">
+                                                                Inspect
+                                                            </a>
+                                                        </td>
+                                                    </tr>
+                                                @endforeach
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    @if (! $canOrders && ! $canReturns && ! $canCatalogue && ! $canInventory && ! $canCustomers)
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-body">
+                                    <x-admin.empty-state
+                                        icon="bx bx-lock-open-alt"
+                                        title="Limited workspace access"
+                                        description="Your account currently has dashboard overview access only. Operational metrics appear once module permissions are assigned." />
+                                </div>
+                            </div>
+                        </div>
+                    @endif
                 </div>
+
             </div>
         </div>
-        <!-- end modal -->
         <x-footer />
     </div>
 @endsection

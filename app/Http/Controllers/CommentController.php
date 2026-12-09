@@ -16,6 +16,7 @@ class CommentController extends Controller
 
         $comments = Comment::where('order_item_id', $orderItemId)
             ->whereNull('parent_id')
+            ->when(\App\Services\Reviews\ProductReviewService::hasReviewSchema(), fn ($q) => $q->where('is_review', false))
             ->with([
                 'customer:customer_id,first_name,last_name,profile_pic',
                 'replies.customer:customer_id,first_name,last_name,profile_pic',
@@ -39,13 +40,19 @@ class CommentController extends Controller
             'parent_id' => ['nullable', 'integer', Rule::exists('comments', 'comment_id')->where('order_item_id', $orderItem->order_item_id)],
         ]);
 
-        Comment::create([
+        $comment = new Comment([
             'customer_id' => $request->user()->customer_id,
             'order_item_id' => $orderItemId,
             'comment' => $request->comment,
             'rating' => $request->rating,
             'parent_id' => $request->parent_id,
         ]);
+        if (\App\Services\Reviews\ProductReviewService::hasReviewSchema()) {
+            $comment->is_review = false;
+            $comment->moderation_status = 'private';
+            $comment->unique_review_order_item_id = null;
+        }
+        $comment->save();
 
         return response()->json([
             'status' => true,

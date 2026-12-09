@@ -2,6 +2,34 @@ import { z } from 'zod';
 
 const amount = z.union([z.number(), z.string()]).nullable().optional();
 const text = z.string().nullable().optional();
+export const ratingSummarySchema = z.object({
+  average_rating: z.number().min(1).max(5).nullable(),
+  review_count: z.number().int().nonnegative(),
+  distribution: z.record(z.string(), z.number().int().nonnegative()).optional(),
+  fit_breakdown: z.object({
+    runs_small: z.number().int().nonnegative(),
+    true_to_size: z.number().int().nonnegative(),
+    runs_large: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  }).optional(),
+});
+export type RatingSummary = z.infer<typeof ratingSummarySchema>;
+export const publicReviewSchema = z.object({
+  review_id: z.number().int().positive(),
+  rating: z.number().int().min(1).max(5),
+  title: text,
+  comment: z.string(),
+  fit_feedback: z.enum(['runs_small', 'true_to_size', 'runs_large']).nullable().optional(),
+  fit_label: text,
+  verified_purchase: z.boolean(),
+  author_name: z.string(),
+  purchased_size: text,
+  purchased_colour: text,
+  admin_reply: text,
+  admin_replied_at: text,
+  published_at: text,
+});
+export type PublicReview = z.infer<typeof publicReviewSchema>;
 export const variantSchema = z.object({
   variant_id: z.number().int().positive(), sku: z.string(), colour_id: z.number().nullable(), size_id: z.number().nullable(),
   colour: text, hex: text, swatch_image: text, size: text, available: z.boolean(), stock: z.number().int().nonnegative(), price: z.coerce.number().nonnegative(), mrp: z.coerce.number().nonnegative(),
@@ -14,7 +42,6 @@ export const productSchema = z.object({
   specifications: z.record(z.string(), z.string().nullable()).optional(),
   gallery: z.array(z.object({ id: z.number(), path: z.string(), colour_id: z.number().nullable(), alt: z.string().nullable(), primary: z.boolean(), order: z.number() })).optional(),
   size_chart: z.object({ name: z.string(), unit: z.enum(['cm','inches']), definitions: z.array(z.string()), measurements: z.array(z.object({ size_id: z.number(), size: text, values: z.record(z.string(), z.union([z.string(),z.number()]).nullable()) })), instructions: text }).nullable().optional(),
-  seo: z.object({ title: text, description: text, canonical: text }).optional(),
   description: text, health_benefit: text, category: text, category_id: text,
   sub_category: text, brand: text, brand_id: z.union([z.string(), z.number()]).nullable().optional(),
   stock: amount, size: text, weight: z.union([z.string(), z.number()]).nullable().optional(), unit: text, package_type: text,
@@ -22,6 +49,8 @@ export const productSchema = z.object({
   primary_image: text, image_path: text, images: z.array(z.string()).optional(),
   Description_images: z.array(z.string()).nullable().optional(),
   offer_price: amount, offer: z.object({ title: text, description: text }).nullable().optional(),
+  rating_summary: ratingSummarySchema.optional(),
+  reviews: z.array(publicReviewSchema).optional(),
 });
 export type Product = z.infer<typeof productSchema>;
 export const categorySchema = z.object({ id: z.string(), name: z.string(), image: text, image_url: text });
@@ -45,6 +74,17 @@ export const returnPolicySchema = z.object({
   conditions: text,
 });
 export type ReturnPolicy = z.infer<typeof returnPolicySchema>;
+export const deliveryChargesSchema = z.object({
+  distance_enabled: z.boolean(),
+  rates: z.array(z.object({
+    name: z.string(),
+    min_distance_km: z.string(),
+    max_distance_km: z.string(),
+    charge_minor: z.number().int().nonnegative(),
+  })).default([]),
+  state_rates: z.record(z.string(), z.number().int().nonnegative()).default({}),
+});
+export type DeliveryChargesInfo = z.infer<typeof deliveryChargesSchema>;
 export const topSellerSchema = z.object({ product: z.object({
   product_name: z.string(), encrypted_product_id: z.string(), category_id: z.union([z.string(), z.number()]).optional(), catalog_category: text,
 }).nullable() });

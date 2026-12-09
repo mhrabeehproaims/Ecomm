@@ -8,7 +8,7 @@ import { productSchema, type Product } from '@/lib/contracts';
 import { Modal } from './modal';
 import { ProductExperience } from './product-experience';
 
-export function QuickView({ productId, name, imageOrigin }: { productId: string; name: string; imageOrigin: string }) {
+export function QuickView({ productId, name, imageOrigin, label = 'Choose options' }: { productId: string; name: string; imageOrigin: string; label?: string }) {
   const [open, setOpen] = useState(false), [product, setProduct] = useState<Product | null>(null), [error, setError] = useState(''), [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!open) return;
@@ -23,7 +23,7 @@ export function QuickView({ productId, name, imageOrigin }: { productId: string;
     })();
     return () => controller.abort();
   }, [open, productId, attempt]);
-  return <><button className="quick-view-trigger" type="button" aria-label={`Quick view ${name}`} onClick={() => { setOpen(true); }}>Choose options</button><Modal open={open} onClose={() => setOpen(false)} title="A closer look" variant="center">
+  return <><button className="quick-view-trigger" type="button" aria-label={`Quick view ${name}`} onClick={() => { setOpen(true); }}>{label}</button><Modal open={open} onClose={() => setOpen(false)} title="A closer look" variant="center">
     {error ? <div className="quick-view-state" role="alert"><p>{error}</p><button type="button" className="text-link" onClick={() => setAttempt(attempt + 1)}>Try again</button></div> : !product ? <div className="quick-view-state" role="status"><span className="skeleton quick-view-skeleton" />Loading this piece…</div> : <div className="quick-view-content"><ProductExperience product={product} imageOrigin={imageOrigin} compact><Link className="text-link" href={productHref(product)} onClick={()=>setOpen(false)}>View full details <ArrowUpRight size={16}/></Link></ProductExperience></div>}
   </Modal></>;
 }

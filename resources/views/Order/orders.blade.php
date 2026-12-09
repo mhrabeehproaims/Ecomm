@@ -1,128 +1,79 @@
 @extends('layouts.app')
 @push('styles')
 <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
-{{-- image view lib --}}
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.11.3/viewer.min.css" />
-
-{{-- to adjust image viwer bg color --}}
 <style>
-    .viewer-backdrop {
-        background-color: rgba(0, 0, 0, 0.7) !important;
-    }
-
-    .info-value {
-        color: #2d3748;
-        font-size: 15px;
-        font-weight: 600;
-    }
-
-    .info-label {
-        color: #718096;
-        font-size: 14px;
-        font-weight: 500;
-    }
+    .viewer-backdrop { background-color: rgba(24, 15, 24, 0.72) !important; }
 </style>
 @endpush
-@section('title', 'Order Management')
+@section('title', 'Order Management | Vanthara')
+@section('page_title', 'Orders')
+@section('topbar_kicker', 'Commerce')
 @section('content')
 <div class="main-content">
     <div class="page-content">
         <div class="container-fluid">
-            <!-- start page title -->
-            <div class="row">
-                <div class="col-12">
-                    <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                        <h4 class="mb-sm-0 font-size-18">Order Management</h4>
+            <x-admin.page-header
+                eyebrow="Commerce · Fulfillment"
+                title="Order Management"
+                subtitle="Filter customer orders, verify payment status, and inspect fulfillment progress."
+                :editorial="true"
+                :breadcrumbs="[
+                    ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                    ['label' => 'Orders'],
+                ]">
+                <x-slot:actions>
+                    <a href="{{ route('orders.today_deliveries') }}" class="btn btn-light">
+                        <i class="bx bx-car me-1" aria-hidden="true"></i> Today's deliveries
+                    </a>
+                </x-slot:actions>
+            </x-admin.page-header>
 
-                        <div class="page-title-right">
-                            <ol class="breadcrumb m-0">
-                                <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                <li class="breadcrumb-item active">Order Management</li>
-                            </ol>
-                        </div>
-
-                    </div>
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-md-4">
+                    <x-admin.stat-card label="Today's Orders" :value="number_format($today_order_count)" icon="bx bx-shopping-bag" tone="burgundy" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <x-admin.stat-card label="Today's Order Amount" :value="'₹' . number_format($today_order_total, 2)" icon="bx bx-rupee" tone="gold" />
+                </div>
+                <div class="col-12 col-md-4">
+                    <x-admin.stat-card label="Today Delivered Orders" :value="number_format($today_delivered_count)" icon="bx bx-check-circle" tone="sage" />
                 </div>
             </div>
-            <div class="row">
-                <!-- Order Statistics Cards -->
-                <div class="col-xl-4 col-md-6">
-                    <div class="card bg-white border-0">
-                        <div class="card-body">
-                            <p class="text-muted mb-2 fw-medium">Today's Orders</p>
-                            <h4 class="mb-0">{{ $today_order_count }}</h4>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-xl-4 col-md-6">
-                    <div class="card bg-white border-0">
-                        <div class="card-body">
-                            <p class="text-muted mb-2 fw-medium">Today's Order Amount</p>
-                            <h4 class="mb-0">₹{{ number_format($today_order_total, 2) }}</h4>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-xl-4 col-md-6">
-                    <div class="card bg-white border-0">
-                        <div class="card-body">
-                            <p class="text-muted mb-2 fw-medium">Today Delivered Orders</p>
-                            <h4 class="mb-0">{{ $today_delivered_count }}</h4>
-                        </div>
-                    </div>
-                </div>
-            </div>
-            <!-- Filter Section -->
-            <div class="card">
+
+            <div class="card mb-4">
                 <div class="card-body">
-                    <h4 class="card-title mb-3">Filter Orders</h4>
-                    <div class="row align-items-end mb-3">
-                        <!-- Status Filter -->
-                        <div class="col-md-3 mb-3 mb-md-0">
+                    <div class="row g-3 align-items-end">
+                        <div class="col-md-4 col-lg-3">
                             <label for="statusFilter" class="form-label">Order Status</label>
                             <select name="search_status" id="statusFilter" class="form-select select2">
                                 <option value="">All Orders</option>
-                                <option value="ordered" {{ ($search_status ?? '') == 'ordered' ? 'selected' : '' }}>
-                                    Ordered</option>
-                                <option value="rejected" {{ ($search_status ?? '') == 'rejected' ? 'selected' : '' }}>
-                                    Rejected</option>
-                                <option value="confirmed" {{ ($search_status ?? '') == 'confirmed' ? 'selected' : '' }}>
-                                    Confirmed</option>
-                                <option value="processing" {{ ($search_status ?? '') == 'processing' ? 'selected' : '' }}>
-                                    Processing</option>
-                                <option value="despatched" {{ ($search_status ?? '') == 'despatched' ? 'selected' : '' }}>
-                                    Despatched</option>
-                                <option value="ontransist" {{ ($search_status ?? '') == 'ontransist' ? 'selected' : '' }}>
-                                    On-Transit</option>
-                                <option value="delivered" {{ ($search_status ?? '') == 'delivered' ? 'selected' : '' }}>
-                                    Delivered</option>
+                                <option value="ordered" {{ ($search_status ?? '') == 'ordered' ? 'selected' : '' }}>Ordered</option>
+                                <option value="rejected" {{ ($search_status ?? '') == 'rejected' ? 'selected' : '' }}>Rejected</option>
+                                <option value="confirmed" {{ ($search_status ?? '') == 'confirmed' ? 'selected' : '' }}>Confirmed</option>
+                                <option value="processing" {{ ($search_status ?? '') == 'processing' ? 'selected' : '' }}>Processing</option>
+                                <option value="despatched" {{ ($search_status ?? '') == 'despatched' ? 'selected' : '' }}>Despatched</option>
+                                <option value="ontransist" {{ ($search_status ?? '') == 'ontransist' ? 'selected' : '' }}>On-Transit</option>
+                                <option value="delivered" {{ ($search_status ?? '') == 'delivered' ? 'selected' : '' }}>Delivered</option>
                             </select>
                         </div>
-
-                        <!-- Date From Filter -->
-                        <div class="col-md-2 mb-3 mb-md-0">
+                        <div class="col-sm-6 col-md-3 col-lg-2">
                             <label for="dateFrom" class="form-label">From Date</label>
-                            <input type="date" id="dateFrom" class="form-control" value="{{ $date_from ?? '' }}"
-                                max="{{ date('Y-m-d') }}">
+                            <input type="date" id="dateFrom" class="form-control" value="{{ $date_from ?? '' }}" max="{{ date('Y-m-d') }}">
                         </div>
-
-                        <!-- Date To Filter -->
-                        <div class="col-md-2 mb-3 mb-md-0">
+                        <div class="col-sm-6 col-md-3 col-lg-2">
                             <label for="dateTo" class="form-label">To Date</label>
-                            <input type="date" id="dateTo" class="form-control" value="{{ $date_to ?? '' }}"
-                                max="{{ date('Y-m-d') }}">
+                            <input type="date" id="dateTo" class="form-control" value="{{ $date_to ?? '' }}" max="{{ date('Y-m-d') }}">
                         </div>
-
-                        <!-- Filter Buttons -->
-                        <div class="col-md-3">
+                        <div class="col-md-12 col-lg-5 d-flex gap-2">
                             <button type="button" id="filterBtn" class="btn btn-primary waves-effect waves-light">
-                                <i class="bx bx-filter-alt me-1"></i>Filter
+                                <i class="bx bx-filter-alt me-1" aria-hidden="true"></i> Filter
                             </button>
-                            <button type="button" id="resetBtn" class="btn btn-light waves-effect waves-light ms-1">
-                                <i class="bx bx-reset me-1"></i>Reset
+                            <button type="button" id="resetBtn" class="btn btn-light waves-effect waves-light">
+                                <i class="bx bx-reset me-1" aria-hidden="true"></i> Reset
                             </button>
                         </div>
                     </div>
-
                 </div>
             </div>
             <!-- end page title -->

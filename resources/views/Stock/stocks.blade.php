@@ -3,220 +3,235 @@
     <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
     <link rel="stylesheet" href="{{ asset('assets/css/upload_product_image.css') }}">
 @endpush
-@section('title', 'Vantara | Stock Management')
+@section('title', 'Inventory & Stock | Vanthara')
+@section('page_title', 'Inventory & Stock')
+@section('topbar_kicker', 'Commerce')
+
 @section('content')
+    @php
+        $totalProductsCount = $products->count();
+        $totalUnitsAvailable = (int) $products->sum('stock');
+        $lowVariantsCount = $products->sum(fn ($p) => $p->variants->where('status', true)->filter(fn ($v) => $v->stock > 0 && $v->stock <= $v->minimum_stock)->count());
+        $oosVariantsCount = $products->sum(fn ($p) => $p->variants->where('status', true)->filter(fn ($v) => $v->stock <= 0)->count());
+    @endphp
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Stock Management</h4>
 
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Stock Management</li>
-                                </ol>
-                            </div>
+                <x-admin.page-header
+                    eyebrow="Commerce · Inventory"
+                    title="Inventory & Stock Control"
+                    subtitle="Monitor product aggregates, variant stock health, and ledger adjustments."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Inventory'],
+                    ]" />
 
-                        </div>
+                <div class="row g-3 mb-4">
+                    <div class="col-6 col-xl-3">
+                        <x-admin.stat-card label="Tracked Products" :value="number_format($totalProductsCount)" icon="bx bx-box" tone="burgundy" />
+                    </div>
+                    <div class="col-6 col-xl-3">
+                        <x-admin.stat-card label="Total Units" :value="number_format($totalUnitsAvailable)" icon="bx bx-archive" tone="sage" />
+                    </div>
+                    <div class="col-6 col-xl-3">
+                        <x-admin.stat-card label="Low-Stock Variants" :value="number_format($lowVariantsCount)" icon="bx bx-error" tone="gold" />
+                    </div>
+                    <div class="col-6 col-xl-3">
+                        <x-admin.stat-card label="Out-of-Stock Variants" :value="number_format($oosVariantsCount)" icon="bx bx-x-circle" tone="danger" />
                     </div>
                 </div>
-                <!-- end page title -->
-                {{-- <div class="create-btn py-2"> --}}
-                {{-- <button class="btn btn-secondary" id="create_brand">Create New Brand</button> --}}
-                {{-- </div> --}}
 
-                <div class="row">
-                    <div class="col-12">
-
-                        <div class="py-0 my-0">
-                            <div class="card p-3">
-                                <div class="row g-3 align-items-end">
-                                    {{-- Category --}}
-                                    <div class="col-md-2">
-                                        <form action="{{ route('stocks.index') }}" method="GET">
-                                            <label for="category" class="form-label">Category</label>
-                                            <select class="form-select select2" id="category" name="category" required>
-                                                <option value="" selected>--Select Category--</option>
-                                                @foreach ($categories as $category)
-                                                    <option value="{{ $category->categ_id ?? '' }}"
-                                                        {{ request('category') == $category->categ_id ? 'selected' : '' }}>
-                                                        {{ $category->categ_name ?? '' }}
-                                                    </option>
-                                                @endforeach
-                                            </select>
-                                    </div>
-
-                                    {{-- Subcategory --}}
-                                    <div class="col-md-2">
-                                        <label for="subcategory" class="form-label">Subcategory</label>
-                                        <select id="subcategory" name="subcategory" class="form-select select2">
-                                            <option selected value="">--Select Subcategory--</option>
-                                        </select>
-                                    </div>
-
-                                    {{-- Product --}}
-                                    <div class="col-md-2">
-                                        <label for="product_name" class="form-label">Product</label>
-                                        <select id="product_name" name="product_name" class="form-select select2">
-                                            <option selected value="">--Select Product--</option>
-                                        </select>
-                                    </div>
-
-                                    {{-- Brand --}}
-                                    <div class="col-md-2">
-                                        <label for="brand_name" class="form-label">Brand</label>
-                                        <select id="brand_name" name="brand_name" class="form-select select2">
-                                            <option selected value="">--Select Brand--</option>
-                                            @foreach ($brands as $brand)
-                                                <option value="{{ $brand->brand_id ?? '' }}"
-                                                    {{ request('brand_name') == $brand->brand_id ? 'selected' : '' }}>
-                                                    {{ $brand->brand_name ?? '' }}
-                                                </option>
-                                            @endforeach
-                                        </select>
-                                    </div>
-                                    <div class="col-md-2">
-                                        <button class="btn btn-secondary" style="width: 100px">Filter</button>
-                                        </form>
-                                        <a href="{{ route('stocks.index') }}" class="btn btn-light">Clear Filter</a>
-                                    </div>
-
-                                </div>
+                <div class="card mb-4">
+                    <div class="card-body">
+                        <form action="{{ route('stocks.index') }}" method="GET" class="row g-3 align-items-end">
+                            <div class="col-md-3">
+                                <label for="category" class="form-label">Category</label>
+                                <select class="form-select select2" id="category" name="category" required>
+                                    <option value="" selected>All categories</option>
+                                    @foreach ($categories as $category)
+                                        <option value="{{ $category->categ_id ?? '' }}" {{ request('category') == $category->categ_id ? 'selected' : '' }}>
+                                            {{ $category->categ_name ?? '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
                             </div>
+                            <div class="col-md-2">
+                                <label for="subcategory" class="form-label">Subcategory</label>
+                                <select id="subcategory" name="subcategory" class="form-select select2">
+                                    <option selected value="">All subcategories</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label for="product_name" class="form-label">Product</label>
+                                <select id="product_name" name="product_name" class="form-select select2">
+                                    <option selected value="">All products</option>
+                                </select>
+                            </div>
+                            <div class="col-md-2">
+                                <label for="brand_name" class="form-label">Brand</label>
+                                <select id="brand_name" name="brand_name" class="form-select select2">
+                                    <option selected value="">All brands</option>
+                                    @foreach ($brands as $brand)
+                                        <option value="{{ $brand->brand_id ?? '' }}" {{ request('brand_name') == $brand->brand_id ? 'selected' : '' }}>
+                                            {{ $brand->brand_name ?? '' }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                            </div>
+                            <div class="col-md-3 d-flex gap-2">
+                                <button type="submit" class="btn btn-primary">Filter</button>
+                                <a href="{{ route('stocks.index') }}" class="btn btn-light">Clear</a>
+                            </div>
+                        </form>
+                    </div>
+                </div>
 
-                        </div>
-                        <div class="card pt-1 mt-1">
-                            <div class="card-body">
-                                <table id="datatable" class="table table-bordered dt-responsive  nowrap w-100">
+                <div class="card">
+                    <div class="card-body">
+                        @if ($products->isEmpty())
+                            <x-admin.empty-state
+                                icon="bx bx-archive"
+                                title="No inventory records matched"
+                                description="Clear active filters or add products with opening stock." />
+                        @else
+                            <div class="table-responsive">
+                                <table id="datatable" class="table table-bordered align-middle w-100">
                                     <thead>
-                                        <tr class="text-center">
+                                        <tr>
                                             <th class="text-center">#</th>
-                                            <th class="text-start">Name</th>
-                                            <th class="text-start">Category</th>
-                                            <th class="text-start">Sub Category</th>
-                                            <th class="text-center">Stock</th>
-                                            <th class="text-center">Action</th>
+                                            <th>Product &amp; Variant Breakdown</th>
+                                            <th>Category</th>
+                                            <th>Subcategory</th>
+                                            <th class="text-center">Available Stock</th>
+                                            <th class="text-end">Action</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @forelse ($products as $product)
+                                        @foreach ($products as $product)
+                                            @php
+                                                $isLowParent = ($product->stock ?? 0) <= ($product->minimum_stock ?? 0);
+                                            @endphp
                                             <tr>
-                                                <td class="text-center align-middle">{{ $loop->iteration }}</td>
-                                                <td class="text-start align-middle">{{ $product->product_name }}@foreach($product->variants as $variant)<div class="small {{ $variant->stock <= $variant->minimum_stock ? 'text-danger' : 'text-muted' }}">{{ $variant->sku }} · {{ $variant->colour?->name }} / {{ $variant->size?->size_name }} · {{ $variant->stock }} available</div>@endforeach</td>
-                                                <td class="text-start align-middle">{{ $product->category->categ_name }}
+                                                <td class="text-center text-muted">{{ $loop->iteration }}</td>
+                                                <td>
+                                                    <div class="fw-semibold mb-1">{{ $product->product_name }}</div>
+                                                    @if ($product->variants->isNotEmpty())
+                                                        <div class="d-flex flex-column gap-1">
+                                                            @foreach ($product->variants as $variant)
+                                                                @php
+                                                                    $vTone = $variant->stock <= 0 ? 'danger' : ($variant->stock <= $variant->minimum_stock ? 'gold' : 'sage');
+                                                                @endphp
+                                                                <div class="d-flex flex-wrap align-items-center gap-2 small">
+                                                                    <code>{{ $variant->sku }}</code>
+                                                                    @if ($variant->colour && preg_match('/^#[0-9a-fA-F]{6}$/', $variant->colour->hex ?? ''))
+                                                                        <span class="va-swatch-dot" style="background:{{ $variant->colour->hex }}"></span>
+                                                                    @endif
+                                                                    <span class="text-muted">{{ trim(($variant->colour?->name ?? '') . ' / ' . ($variant->size?->size_name ?? ''), ' /') ?: 'Default' }}</span>
+                                                                    <x-admin.status-badge :label="$variant->stock . ' avail.'" :tone="$vTone" />
+                                                                </div>
+                                                            @endforeach
+                                                        </div>
+                                                    @endif
                                                 </td>
-                                                <td class="text-start align-middle">
-                                                    {{ optional($product->subCategory)->subCat_name }}</td>
-                                                <td class="text-center align-middle">
-
+                                                <td>{{ $product->category?->categ_name ?? '—' }}</td>
+                                                <td class="text-muted">{{ optional($product->subCategory)->subCat_name ?? '—' }}</td>
+                                                <td class="text-center">
                                                     <a href="{{ route('stocks.show', $product->product_id) }}"
-                                                        style="min-width: 90px; text-align: center;"
-                                                        class="btn @if ($product->stock <= $product->minimum_stock) btn-danger @else btn-light @endif showQuoantity-{{ $product->product_id }}">
-                                                        {{ ($product->stock ?? 0) . ' ' . ($product->unit?->unit_name ?? '') }}
+                                                       class="btn btn-sm {{ $isLowParent ? 'btn-outline-danger' : 'btn-light' }} showQuoantity-{{ $product->product_id }}"
+                                                       title="View movement history">
+                                                        <span class="va-tabular fw-semibold">{{ ($product->stock ?? 0) . ' ' . ($product->unit?->unit_name ?? '') }}</span>
                                                     </a>
-
                                                 </td>
-
-                                                <td class="text-center">@if($product->variant_inventory)<a class="btn btn-light" href="{{ route('products.edit',$product) }}">Adjust variants</a>@else<button class="btn btn-light addStock"
-                                                        data-id="{{ $product->product_id }}"
-                                                        data-name="{{ $product->product_name }}"
-                                                        data-stock="{{ $product->stock ?? 0 }}"
-                                                        data-unit="{{ ucwords(optional($product->unit)->unit_name) }}">Add
-                                                        Stock</button> @endif</td>
+                                                <td class="text-end text-nowrap">
+                                                    <a href="{{ route('stocks.show', $product->product_id) }}" class="btn btn-sm btn-light me-1">History</a>
+                                                    @if ($product->variant_inventory)
+                                                        <a class="btn btn-sm btn-primary" href="{{ route('products.edit', $product) }}">Adjust variants</a>
+                                                    @else
+                                                        <button type="button"
+                                                                class="btn btn-sm btn-secondary addStock"
+                                                                data-id="{{ $product->product_id }}"
+                                                                data-name="{{ $product->product_name }}"
+                                                                data-stock="{{ $product->stock ?? 0 }}"
+                                                                data-unit="{{ ucwords(optional($product->unit)->unit_name) }}">
+                                                            Add Stock
+                                                        </button>
+                                                    @endif
+                                                </td>
                                             </tr>
-                                        @empty
-                                            <tr>
-                                                <td colspan="5" class="text-center">No products found</td>
-                                            </tr>
-                                        @endforelse
-
+                                        @endforeach
                                     </tbody>
                                 </table>
                             </div>
-                        </div>
-                    </div> <!-- end col -->
-                </div> <!-- end row -->
+                        @endif
+                    </div>
+                </div>
 
-            </div> <!-- container-fluid -->
+            </div>
         </div>
-        <!-- End Page-content -->
 
-        {{-- Create Brand modal start --}}
-        <div class="modal fade modal-md" id="updateStockModal" tabindex="-1" aria-labelledby="exampleModalLabel"
-            aria-hidden="true">
-            <div class="modal-dialog modal-lg">
+        <div class="modal fade modal-md" id="updateStockModal" tabindex="-1" aria-labelledby="stockModalLabel" aria-hidden="true">
+            <div class="modal-dialog modal-lg modal-dialog-centered">
                 <div class="modal-content">
-                    <div class="modal-header bg-light">
-                        <div class="p-0">
-                            <h5 class="modal-title" id="stockModalLabel">
-                                <label for="recipient-name" class="col-form-label">Manage Product Stock</label>
-                            </h5>
-                            <span class="prod_name text-capitalize"></span>
+                    <div class="modal-header">
+                        <div>
+                            <h5 class="modal-title" id="stockModalLabel">Manage Product Stock</h5>
+                            <span class="prod_name text-capitalize text-muted small"></span>
                         </div>
                         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
                     </div>
-                    <div class="modal-body">
-                        <form id="update-product-stock">
-                            <div class="mb-3 row">
-                                <div class="col-sm-12 col-md-6">
-                                    <div class="mb-1">
-                                        <label for="recipient-name" class="col-form-label">Current Stock</label>
-                                        <div class="input-group flex-nowrap">
-                                            <input type="number" name="current_stock"
-                                                class="fw-medium form-control current_stock" required readonly>
-                                            <span class="input-group-text stock_unit">stock_unit</span>
-                                        </div>
-                                    </div>
-                                </div>
-                                <input type="number" name="product_id" id="hidden_id" value="" hidden>
-                                <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}"><label for="stock-reason">Reason</label><input class="form-control" id="stock-reason" name="reason" required minlength="5"><input type="text" name="hidden_unit" class="hidden_unit" hidden>
+                    <form id="update-product-stock">
+                        <div class="modal-body">
+                            <input type="number" name="product_id" id="hidden_id" value="" hidden>
+                            <input type="hidden" name="request_key" value="{{ (string)\Illuminate\Support\Str::uuid() }}">
+                            <input type="text" name="hidden_unit" class="hidden_unit" hidden>
 
-                                <div class="col-sm-12 col-md-6">
-                                    <div class="mb-1">
-                                        <label for="recipient-name" class="col-form-label">Enter New Stock</label>
-                                        <div class="input-group flex-nowrap">
-                                            <input type="number" name= "new_stock"
-                                                class="fw-medium form-control new_stock" required>
-                                            <span class="input-group-text stock_unit">stock_unit</span>
-                                        </div>
+                            <div class="row g-3 mb-3">
+                                <div class="col-md-6">
+                                    <label class="form-label">Current Stock</label>
+                                    <div class="input-group flex-nowrap">
+                                        <input type="number" name="current_stock" class="fw-medium form-control current_stock" required readonly>
+                                        <span class="input-group-text stock_unit">unit</span>
                                     </div>
                                 </div>
-                            </div>
-                            <div class="mb-3 row">
-                                <div class="col-sm-12 col-md-6">
-                                    <label for="" class="col-form-label">Stock Status</label>
+                                <div class="col-md-6">
+                                    <label class="form-label">Adjustment Quantity</label>
+                                    <div class="input-group flex-nowrap">
+                                        <input type="number" name="new_stock" class="fw-medium form-control new_stock" required>
+                                        <span class="input-group-text stock_unit">unit</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label" for="stock_status">Stock Direction</label>
                                     <select name="stock_status" id="stock_status" class="form-select">
                                         <option value="in_stock">Add</option>
                                         <option value="out_stock">Less</option>
                                     </select>
                                 </div>
                                 <div class="col-md-6">
-                                    <div class="mb-1 text-center">
-                                        <label class="col-form-label">Total Stock</label>
-                                        <div class="fs-4 fw-medium rounded total_stock p-2 bg-light border">
-                                            <span class="TotalNewStock">0.00
-                                            </span> {{ ucwords($product?->unit?->unit_name ?? 'N/A') }}
-                                        </div>
-                                    </div>
+                                    <label class="form-label" for="stock-reason">Reason</label>
+                                    <input class="form-control" id="stock-reason" name="reason" required minlength="5" placeholder="Approved restock / audit reason">
                                 </div>
                             </div>
-                    </div>
-                    <div class="modal-footer ">
-                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
-                        <button type="submit" class="btn btn-primary">Update</button>
-                    </div>
+
+                            <div class="p-3 rounded border bg-light text-center">
+                                <div class="small text-muted mb-1">Resulting Total Stock</div>
+                                <div class="fs-4 fw-semibold total_stock">
+                                    <span class="TotalNewStock">0.00</span> {{ ucwords($product?->unit?->unit_name ?? 'N/A') }}
+                                </div>
+                            </div>
+                        </div>
+                        <div class="modal-footer">
+                            <button type="button" class="btn btn-light" data-bs-dismiss="modal">Close</button>
+                            <button type="submit" class="btn btn-primary">Update Stock</button>
+                        </div>
                     </form>
                 </div>
             </div>
         </div>
-        <!-- end modal -->
 
         <x-delete-modal id="DeleteStockModal" form_id="delete-brand" />
-
         <x-footer />
     </div>
 @endsection
@@ -226,7 +241,6 @@
         let oldSubcategory = "{{ old('subcategory') }}";
         let oldproduct_id = "{{ old('product_id') }}";
     </script>
-    {{-- image view script  --}}
     <script src="{{ asset('assets/libs/select2/js/select2.min.js') }}"></script>
     <script src="{{ asset('assets/js/upload_product_image.js') }}"></script>
     <script src="{{ asset('assets/js/stock.js') }}"></script>

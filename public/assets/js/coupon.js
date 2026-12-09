@@ -7,7 +7,7 @@ $(document).ready(function () {
         $("#coupon_name").val('');
         $("#hidden_id").val('');
         $("#coupon_status").val(1);
-        $(".btn.btn-primary").text('Save');
+        // $(".btn.btn-primary").text('Save');
         $('#CouponModal').modal('show');
     });
 

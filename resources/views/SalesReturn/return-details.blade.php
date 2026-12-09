@@ -107,7 +107,9 @@
         }
     </style>
 @endpush
-@section('title', 'Return Management')
+@section('title', 'Return & Exchange Details | Vanthara')
+@section('page_title', 'Return #' . $return_details->return_id)
+@section('topbar_kicker', 'Commerce · Returns & Exchanges')
 @section('content')
     @php
         $customerName = trim(($return_details->customer?->first_name ?? '') . ' ' . ($return_details->customer?->last_name ?? ''));
@@ -144,15 +146,27 @@
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                    <h4 class="mb-sm-0">Sales Return #{{ $return_details->return_id }}</h4>
-                    <div class="page-title-right">
-                        <ol class="breadcrumb m-0">
-                            <li class="breadcrumb-item"><a href="{{ route('sales-return.index') }}">Sales Returns</a></li>
-                            <li class="breadcrumb-item active">Return #{{ $return_details->return_id }}</li>
-                        </ol>
-                    </div>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Post-Purchase · Returns & Exchanges"
+                    :title="'Sales Return #' . $return_details->return_id"
+                    subtitle="Review receipt quantities, quality inspection, sellable restock, and replacement fulfillment."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Sales Returns', 'url' => route('sales-return.index')],
+                        ['label' => 'Return #' . $return_details->return_id],
+                    ]">
+                    <x-slot:actions>
+                        <a href="{{ route('sales-return.index') }}" class="btn btn-light btn-sm">All returns</a>
+                        <button type="button" class="return-status-pill statusBtn"
+                            data-curstatus="{{ $return_details->status ?? '' }}"
+                            data-id="{{ $return_details->return_id ?? '' }}"
+                            data-return_type="{{ $return_details->return_type ?? '' }}">
+                            <span>Status:</span>
+                            <strong class="curStatus">{{ \Illuminate\Support\Str::headline($return_details->status ?? '') }}</strong>
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
 
                 @if(session('message'))
                     <div class="alert alert-success" role="status">{{ session('message') }}</div>
@@ -180,20 +194,12 @@
 
                 <div class="return-page-header">
                     <div class="d-flex flex-wrap align-items-center gap-2">
-                        <span class="badge bg-light text-dark border px-3 py-2">Type: {{ ucfirst($return_details->return_type) }}{{ $return_details->is_variant_exchange ? ' (Variant Exchange)' : '' }}</span>
-                        <span class="badge bg-light text-dark border px-3 py-2">Inspection: {{ \Illuminate\Support\Str::headline($return_details->inspection_status ?? 'pending_inspection') }}</span>
+                        <x-admin.status-badge :label="'Type: ' . ucfirst($return_details->return_type) . ($return_details->is_variant_exchange ? ' (Variant Exchange)' : '')" tone="burgundy" />
+                        <x-admin.status-badge :label="'Inspection: ' . \Illuminate\Support\Str::headline($return_details->inspection_status ?? 'pending_inspection')" :tone="$return_details->inspection_status === 'inspected' ? 'sage' : 'gold'" />
                         @if($return_details->exchange_status)
-                            <span class="badge bg-light text-dark border px-3 py-2">Exchange: {{ \Illuminate\Support\Str::headline($return_details->exchange_status) }}</span>
+                            <x-admin.status-badge :label="'Exchange: ' . \Illuminate\Support\Str::headline($return_details->exchange_status)" :tone="in_array($return_details->exchange_status, ['fulfilled', 'replaced'], true) ? 'sage' : (in_array($return_details->exchange_status, ['cancelled', 'rejected', 'expired'], true) ? 'danger' : 'info')" />
                         @endif
-                        <a href="{{ route('sales-return.index') }}" class="btn btn-light btn-sm">All returns</a>
                     </div>
-                    <button type="button" class="return-status-pill statusBtn"
-                        data-curstatus="{{ $return_details->status ?? '' }}"
-                        data-id="{{ $return_details->return_id ?? '' }}"
-                        data-return_type="{{ $return_details->return_type ?? '' }}">
-                        <span>Status:</span>
-                        <strong class="curStatus">{{ \Illuminate\Support\Str::headline($return_details->status ?? '') }}</strong>
-                    </button>
                 </div>
 
                 <div class="return-grid">

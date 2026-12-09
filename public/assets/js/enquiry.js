@@ -81,8 +81,12 @@ $("#delete-enquiry").on('submit', function (e) {
             }
         },
         error: function (xhr) {
-            let response = JSON.parse(xhr.responseText);
-            alert(response.status || 'Error occurred');
+            $("#confirmBtn").prop("disabled", false).text("Confirm");
+            let response = xhr.responseJSON || {};
+            if (!response.message && xhr.responseText) {
+                try { response = JSON.parse(xhr.responseText); } catch (e) {}
+            }
+            alert(response.message || response.status || 'Error occurred');
         }
     });
 });
@@ -128,27 +132,27 @@ $("#changeStatusForm").on('submit', function (e) {
             }
         },
         error: function (xhr) {
-            let response = JSON.parse(xhr.responseText);
-            alert(response.status || 'Error occurred');
+            $("#confirmBtn").prop("disabled", false).text("Confirm");
+            let response = xhr.responseJSON || {};
+            if (!response.message && xhr.responseText) {
+                try { response = JSON.parse(xhr.responseText); } catch (e) {}
+            }
+            alert(response.message || response.status || 'Error occurred');
         }
     });
 });
 
-$("#statusSelect").on('click', function () {
+$("#statusSelect").on('click change', function () {
     if ($(this).val() == "despatched") {
-        // $(".courier-partner-section").show();
         $(".courier-partner-section").css("display", "block");
-
-        $("#unique_tracking_id").attr('required', true);
-        $("#approx_delivery_date").attr('required', true);
-        $("#selectAgent").attr('required', true);
-
     } else {
         $("#unique_tracking_id, #approx_delivery_date, #selectAgent").removeAttr('required');
 
         // Reset values
         $("#unique_tracking_id, #approx_delivery_date").val('');
-        $("#selectAgent").val('').trigger('change'); // ✅ Important for Select2
+        if ($("#selectAgent").length) {
+            $("#selectAgent").val('').trigger('change'); // ✅ Important for Select2
+        }
 
         // Hide section
         $(".courier-partner-section").css("display", "none");
@@ -156,12 +160,14 @@ $("#statusSelect").on('click', function () {
 });
 
 $('#showStatusModal').on('shown.bs.modal', function () {
-    $('#selectAgent').select2({
-        dropdownParent: $('#showStatusModal'),
-        width: '100%',
-        placeholder: 'Select Delivery Agent',
-        allowClear: false
-    });
+    if ($('#selectAgent').length) {
+        $('#selectAgent').select2({
+            dropdownParent: $('#showStatusModal'),
+            width: '100%',
+            placeholder: 'Select Delivery Agent',
+            allowClear: false
+        });
+    }
 });
 
 $(document).ready(function () {

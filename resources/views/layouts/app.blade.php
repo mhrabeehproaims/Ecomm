@@ -46,50 +46,73 @@
 </head>
 
 <body class="admin-ui" data-sidebar="dark1122" data-topbar="dark1122">
+    <script>
+        (function () {
+            try {
+                if (window.innerWidth >= 992 && window.localStorage.getItem('va_admin_sidebar_collapsed') === '1') {
+                    document.body.classList.add('va-sidebar-collapsed');
+                }
+            } catch (e) {}
+        })();
+    </script>
 
     <!-- Begin page -->
     <div id="layout-wrapper">
 
 
+        @php
+            $topbarBrandRoute = auth()->user()?->can('view-dashboard') ? route('home') : route('admin.profile');
+            $topbarPageTitle = html_entity_decode(trim((string) View::yieldContent('page_title', View::yieldContent('title', 'Dashboard'))), ENT_QUOTES, 'UTF-8');
+            $topbarPageTitle = preg_replace('/^(Vanthara|Vantara)\s*\|\s*|\s*\|\s*(Vanthara|Vantara)$/i', '', $topbarPageTitle) ?: 'Overview';
+            $topbarKicker = html_entity_decode(trim((string) View::yieldContent('topbar_kicker', 'Vanthara Storefront Admin')), ENT_QUOTES, 'UTF-8');
+        @endphp
+
         <header id="page-topbar">
             <div class="navbar-header">
-                <div class="d-flex">
-                    <!-- LOGO -->
+                <div class="d-flex align-items-center min-w-0">
+                    <!-- MOBILE LOGO -->
                     <div class="navbar-brand-box">
-                        <a href="{{ route('home') }}" class="logo logo-dark">
+                        <a href="{{ $topbarBrandRoute }}" class="logo logo-dark">
                             <span class="logo-sm">
-                                <img src="{{ asset('assets/logo/vantara_favicon.png') }}" alt="" height="22">
+                                <img src="{{ asset('assets/logo/vantara_favicon.png') }}" alt="Vanthara" height="22">
                             </span>
                             <span class="logo-lg">
-                                <img src="{{ asset('assets/logo/vantara_logo.png') }}" alt="" height="35">
+                                <img src="{{ asset('assets/logo/vantara_logo.png') }}" alt="Vanthara" height="26">
                             </span>
                         </a>
 
-                        <a href="index.html" class="logo logo-light">
+                        <a href="{{ $topbarBrandRoute }}" class="logo logo-light">
                             <span class="logo-sm">
-                                <img src="{{ asset('assets/logo/vantara_favicon.png') }}" alt="" height="22">
+                                <img src="{{ asset('assets/logo/vantara_favicon.png') }}" alt="Vanthara" height="22">
                             </span>
                             <span class="logo-lg">
-                                <img src="{{ asset('assets/logo/vantara_logo.png') }}" alt="" height="35">
+                                <img src="{{ asset('assets/logo/vantara_logo.png') }}" alt="Vanthara" height="26">
                             </span>
                         </a>
                     </div>
 
-                    <button type="button" class="btn btn-sm px-3 font-size-16 header-item waves-effect"
-                        id="vertical-menu-btn" aria-label="Toggle navigation">
-                        <i class="fa fa-fw fa-bars"></i>
-                    </button>
+                    <div class="va-topbar-left">
+                        <button type="button" class="btn btn-sm px-2 header-item waves-effect"
+                            id="vertical-menu-btn" aria-label="Toggle navigation">
+                            <i class="bx bx-menu font-size-20" aria-hidden="true"></i>
+                        </button>
 
-                    <div class="workspace-label">
-                        <strong>Commerce workspace</strong>
-                        <span>Vantara administration</span>
+                        <div class="va-topbar-context">
+                            <span class="va-topbar-kicker">{{ $topbarKicker }}</span>
+                            <span class="va-topbar-title">{{ $topbarPageTitle }}</span>
+                        </div>
                     </div>
-
                 </div>
 
-                <div class="d-flex">
+                <div class="va-topbar-actions">
+                    <button type="button" id="va-topbar-search-trigger" class="va-topbar-search-pill" aria-label="Quick navigation search (Ctrl+K)">
+                        <i class="bx bx-search" aria-hidden="true"></i>
+                        <span>Jump to module...</span>
+                        <kbd>Ctrl K</kbd>
+                    </button>
 
                     <div class="dropdown d-inline-block">
+                        @can('manage-notifications')
                         <button type="button" class="btn header-item noti-icon waves-effect"
                             id="page-header-notifications-dropdown" data-bs-toggle="dropdown" aria-haspopup="true"
                             aria-expanded="false" aria-label="Notifications">
@@ -139,6 +162,7 @@
                                 </a>
                             </div>
                         </div>
+                        @endcan
                         <button type="button" class="btn header-item waves-effect" id="page-header-user-dropdown"
                             data-bs-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
                             <img class="rounded-circle header-profile-user"
@@ -211,196 +235,7 @@
         </header>
 
         <!-- ========== Left Sidebar Start ========== -->
-        <div class="vertical-menu">
-
-            <div data-simplebar class="h-100">
-
-                <!--- Sidemenu -->
-                <div id="sidebar-menu">
-                    <!-- Left Menu Start -->
-                    <ul class="metismenu list-unstyled" id="side-menu">
-                        <li class="menu-title" key="t-menu">Workspace</li>
-
-                        <li>
-                            <a href="{{ route('home') }}" class="has-arrodw waves-effect">
-                                <i class="bx bx-home-circle"></i>
-                                <span key="t-dashboards">Dashboard</span>
-                            </a>
-                        </li>
-
-                        <li class="menu-title" key="t-apps">Store management</li>
-                        @can('manage-catalogue')
-                        <li><a href="javascript:void(0);" class="has-arrow waves-effect"><i class="bx bx-closet"></i><span>Clothing Masters</span></a><ul class="sub-menu" aria-expanded="false">
-                        @foreach(array_merge(\App\Models\ClothingMaster::KINDS,['sizes'=>'Sizes','size-charts'=>'Size Charts','category-profiles'=>'Category Fields']) as $kind=>$label)
-                        <li><a href="{{ route('clothing-masters.index',$kind) }}">{{ $label }}</a></li>
-                        @endforeach
-                        </ul></li>
-                        @endcan
-
-                        @canany(['manage-orders', 'view-returns', 'manage-policies', 'manage-delivery'])
-                        <li>
-                            <a href="javascript: void(0);" class="has-arrow waves-effect">
-                                <i class="bx bx-receipt"></i>
-                                <span key="t-ecommerce">Orders</span>
-                            </a>
-                            <ul class="sub-menu" aria-expanded="false">
-                                @can('manage-orders')
-                                <li><a href="{{ route('orders.index') }}" key="t-orders">Orders</a></li>
-                                @endcan
-                                @can('view-returns')
-                                <li><a href="{{ route('sales-return.index') }}" key="t-orders">Sales Returns</a></li>
-                                @endcan
-                                @can('manage-policies')
-                                <li>
-                                    <a href="{{ route('policies.index') }}" class="">
-                                        <span key="t-dashboards">Return Policy</span>
-                                    </a>
-                                </li>
-                                @endcan
-                                @can('manage-delivery')
-                                <li>
-                                    <a href="{{ route('delivery_partners.index') }}" class="">
-                                        <span key="t-dashboards">Courier Services</span>
-                                    </a>
-                                </li>
-                                @endcan
-                                @can('manage-orders')
-                                <li>
-                                    <a href="{{ route('orders.today_deliveries') }}" class="">
-                                        <span key="t-dashboards">Today's Deliveries</span>
-                                    </a>
-                                </li>
-                                @endcan
-                            </ul>
-                        </li>
-                        @endcanany
-                        @canany(['manage-catalogue', 'manage-inventory'])
-                        <li>
-                            <a href="javascript: void(0);" class="has-arrow waves-effect">
-                                <i class="bx bx-store"></i>
-                                <span key="t-ecommerce">Products</span>
-                            </a>
-                            <ul class="sub-menu" aria-expanded="false">
-                                @can('manage-catalogue')
-                                <li><a href="{{ route('categories.index') }}" key="t-products">Categories</a></li>
-                                <li><a href="{{ route('sub-categories.index') }}" key="t-products">Sub-Categories</a>
-                                </li>
-                                <li><a href="{{ route('brands.index') }}" key="t-products">Brand</a></li>
-                                <li><a href="{{ route('units.index') }}" key="t-products">Unit</a></li>
-                                <li><a href="{{ route('packages.index') }}" key="t-products">Package</a></li>
-                                <li><a href="{{ route('sizes.index') }}" key="t-products">Size</a></li>
-                                {{-- <li><a href="{{ route('weight.index') }}" key="t-products">Weight</a></li> --}}
-                                <li><a href="{{ route('tax-master.index') }}" key="t-products">Tax Master</a></li>
-                                @endcan
-                                @can('manage-inventory')
-                                <li>
-                                    <a href="{{ route('stocks.index') }}" class="">
-                                        <span key="t-dashboards">Product Stock</span>
-                                    </a>
-                                </li>
-                                @endcan
-                                @can('manage-catalogue')
-                                <li>
-                                    <a href="{{ route('featured-products.index') }}" class="">
-                                        <span key="t-dashboards">Featured Products</span>
-                                    </a>
-                                </li>
-                                <li><a href="{{ route('products.index') }}" key="t-products">Products</a></li>
-                                @endcan
-                            </ul>
-                        </li>
-                        @endcanany
-
-                        @can('manage-customers')
-                        <li>
-                            <a href="javascript: void(0);" class="has-arrow waves-effect">
-                                <i class="bx bxs-user-detail"></i>
-                                <span key="t-ecommerce">Customer</span>
-                            </a>
-                            <ul class="sub-menu" aria-expanded="false">
-                                <li> <a href="{{ route('customers.index') }}" class="">
-                                        <span key="t-dashboards">Customers</span>
-                                    </a></li>
-                                <li>
-                                    <a href="{{ route('web.wishlist.index') }}" class="">
-                                        <span key="t-dashboards">Wishlisted Items</span>
-                                    </a>
-                                </li>
-                                <li>
-                                    <a href="{{ route('web.carts.index') }}" class="{{ request()->routeIs('web.carts.*') ? 'active' : '' }}">
-                                        <span>Cart Items</span>
-                                    </a>
-                                </li>
-                                <li>
-                                    <a href="{{ route('wholsale.enquiry') }}" class="">
-                                        <span key="t-dashboards">Wholesale Enquiries</span>
-                                    </a>
-                                </li>
-                            </ul>
-                        </li>
-                        @endcan
-                        @canany(['manage-coupons', 'manage-content', 'manage-offers'])
-                        <li>
-                            <a href="javascript: void(0);" class="has-arrow waves-effect">
-                                <i class="bx bx-calendar"></i>
-                                <span key="t-ecommerce">Contents & Offers</span>
-                            </a>
-                            <ul class="sub-menu" aria-expanded="false">
-                                @can('manage-coupons')
-                                <li>
-                                    <a href="{{ route('coupons.index') }}" class="">
-                                        <i class="bx bx-calendar"></i>
-                                        <span key="t-dashboards">Coupon</span>
-                                    </a>
-                                </li>
-                                @endcan
-                                @can('manage-content')
-                                <li>
-                                    <a href="{{ route('banner.index') }}" class="">
-                                        <i class="bx bx-calendar"></i>
-                                        <span key="t-dashboards">Banner</span>
-                                    </a>
-                                </li>
-                                @endcan
-                                @can('manage-offers')
-                                <li>
-                                    <a href="{{ route('offers.index') }}" class="">
-                                        <i class="bx bx-calendar"></i>
-                                        <span key="t-dashboards">Offer Zone</span>
-                                    </a>
-                                </li>
-                                @endcan
-                            </ul>
-                        </li>
-                        @endcanany
-
-                        @can('view-analytics')
-                        <li>
-                            <a href="{{ route('admin.analytics') }}" class="">
-                                <i class="bx bx-detail"></i>
-                                <span key="t-dashboards">Analytics</span>
-                            </a>
-                        </li>
-                        @endcan
-                        <li>
-                            <a href="https://www.vanthara.com" class="" target="_blank">
-                                <i class="bx bx-store"></i>
-                                <span key="t-dashboards">Go to Store</span>
-                            </a>
-                        </li>
-                        @can('manage-notifications')
-                        <li>
-                            <a href="{{ route('notification.index') }}" class="">
-                                <i class="bx bx-chat"></i>
-                                <span key="t-dashboards">Notifications</span>
-                            </a>
-                        </li>
-                        @endcan
-                    </ul>
-                </div>
-                <!-- Sidebar -->
-            </div>
-        </div>
+        @include('layouts.partials.admin-sidebar')
         <!-- Left Sidebar End -->
 
         <!-- main content start-->
@@ -431,6 +266,7 @@
 
     <!-- App js -->
     <script src="{{ asset('assets/js/app.js') }}"></script>
+    <script src="{{ asset('assets/js/admin-sidebar.js') }}"></script>
 
     {{-- @stack('datatable-scripts') --}}
     <!-- Required datatable js -->

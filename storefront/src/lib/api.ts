@@ -2,7 +2,7 @@ import 'server-only';
 import { cache } from 'react';
 import { z } from 'zod';
 import { apiOrigin } from './config';
-import { bannerSchema, brandSchema, categorySchema, envelope, productSchema, returnPolicySchema, topSellerSchema } from './contracts';
+import { bannerSchema, brandSchema, categorySchema, deliveryChargesSchema, envelope, productSchema, returnPolicySchema, topSellerSchema } from './contracts';
 import { requestCatalog } from './transport';
 
 export const laravelGet = <T>(path: string, schema: z.ZodType<T>, fresh = false) => requestCatalog(apiOrigin, path, schema, fresh);
@@ -13,6 +13,7 @@ export const getBanners = cache(() => laravelGet('get-banners', z.array(bannerSc
 export const getFeatured = cache(() => laravelGet('featured-prods', envelope(productSchema)));
 export const getTopSellers = cache(() => laravelGet('top-selling', envelope(topSellerSchema)));
 export const getReturnPolicies = cache(() => laravelGet('return-policies', envelope(returnPolicySchema)));
+export const getDeliveryCharges = cache(() => laravelGet('delivery-charges', deliveryChargesSchema));
 export const getProducts = cache((keyword = '', category = '', fresh = false) => {
   const query = new URLSearchParams();
   if (keyword) query.set('keyword', keyword);

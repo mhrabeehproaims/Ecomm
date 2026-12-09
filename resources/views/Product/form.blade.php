@@ -24,12 +24,12 @@
         justify-content: space-between;
         gap: 20px;
         flex-wrap: wrap;
-        padding: 24px 28px;
+        padding: 22px 26px;
         margin-bottom: 18px;
-        border: 1px solid #ead8e0;
-        border-radius: 18px;
-        background: linear-gradient(115deg, #f7e8ef 0%, #fcf7f4 58%, #ffffff 100%);
-        box-shadow: 0 4px 20px rgba(52, 38, 49, 0.04);
+        border: 1px solid var(--va-rose-border);
+        border-radius: var(--va-radius-lg);
+        background: linear-gradient(120deg, #f6eaf0 0%, #fcf8f4 64%, #ffffff 100%);
+        box-shadow: var(--va-shadow-sm);
     }
     .admin-ui .catalogue-form .cf-eyebrow {
         display: inline-flex;
@@ -675,7 +675,7 @@
                 <span class="cf-eyebrow-dot" aria-hidden="true"></span>
                 <span>{{ $editing ? 'Edit style' : 'New catalogue entry' }}</span>
             </div>
-            <h4 class="cf-hero-title">{{ $editing ? 'Edit clothing product' : 'Create clothing product' }}</h4>
+            <h4 class="cf-hero-title va-editorial-heading">{{ $editing ? 'Edit clothing product' : 'Create clothing product' }}</h4>
             <p class="cf-hero-sub">One style, with inventory for every sellable combination.</p>
         </div>
         <div class="cf-hero-actions">
@@ -698,9 +698,8 @@
             <a class="cf-nav-link" href="#section-images"><span class="cf-nav-num">5</span><span>Images</span></a>
             <a class="cf-nav-link" href="#section-description"><span class="cf-nav-num">6</span><span>Description</span></a>
             <a class="cf-nav-link" href="#section-shipping"><span class="cf-nav-num">7</span><span>Shipping</span></a>
-            <a class="cf-nav-link" href="#section-seo"><span class="cf-nav-num">8</span><span>SEO</span></a>
             @if($editing && $product->variant_inventory)
-                <a class="cf-nav-link" href="#section-stock-adjust"><span class="cf-nav-num">9</span><span>Stock Adjustments</span></a>
+                <a class="cf-nav-link" href="#section-stock-adjust"><span class="cf-nav-num">8</span><span>Stock Adjustments</span></a>
             @endif
         </div>
     </nav>
@@ -1013,26 +1012,6 @@
             </div>
         </div>
 
-        <div class="card cf-section" id="section-seo">
-            <div class="card-header cf-card-header">
-                <div class="cf-header-main">
-                    <span class="cf-step-badge">08</span>
-                    <div>
-                        <h5 class="mb-0 cf-section-title">8. SEO Information</h5>
-                        <p class="cf-section-hint">Search-friendly URL slug, metadata, and canonical reference.</p>
-                    </div>
-                </div>
-            </div>
-            <div class="card-body cf-card-body">
-                <div class="row">
-                    @include('Product.field', ['name'=>'slug','label'=>'Stable URL slug','value'=>$product?->slug ?? '', 'placeholder'=>'auto-generated-from-product-name'])
-                    @include('Product.field', ['name'=>'meta_title','label'=>'Meta title','value'=>$product?->meta_title ?? '', 'placeholder'=>'SEO page title'])
-                    @include('Product.field', ['name'=>'canonical_url','label'=>'Canonical product URL','value'=>$product?->canonical_url ?? '', 'type'=>'url', 'placeholder'=>'https://...'])
-                    @include('Product.field', ['name'=>'meta_description','label'=>'Meta description','value'=>$product?->meta_description ?? '', 'type'=>'textarea','column'=>'col-12', 'placeholder'=>'Concise summary for search engines...'])
-                </div>
-            </div>
-        </div>
-
         <div class="cf-submit-bar">
             <div class="cf-submit-hint">
                 <i class="bx bx-check-shield fs-5 text-primary" aria-hidden="true"></i>
@@ -1049,7 +1028,7 @@
     <div class="card cf-section" id="section-stock-adjust">
         <div class="card-header cf-card-header">
             <div class="cf-header-main">
-                <span class="cf-step-badge">09</span>
+                <span class="cf-step-badge">08</span>
                 <div>
                     <h5 class="mb-0 cf-section-title">Authorized stock adjustments</h5>
                     <p class="cf-section-hint">Enter a signed quantity (+ additions, − deductions), with a reason. Repeated submissions are applied once.</p>

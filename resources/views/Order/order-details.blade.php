@@ -3,363 +3,174 @@
     {{-- image view lib --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.11.3/viewer.min.css" />
 
-    {{-- to adjust image viwer bg color --}}
     <style>
-        .viewer-backdrop {
-            background-color: rgba(0, 0, 0, 0.7) !important;
-        }
-
-        .grid-container,
-        .grid-container * {
-            box-sizing: border-box;
-        }
-
-
-        .container {
-            max-width: 1400px;
-            margin: 0 auto;
-        }
-
-        .breadcrumb {
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
-            /* padding: 0px 20px; */
-            border-radius: 12px;
-            margin-bottom: 5px;
-            /* color: white; */
-            font-size: 14px;
-            display: flex;
-            justify-content: end;
-        }
-
-        .breadcrumb a {
-            color: rgba(17, 6, 6, 0.8);
-            text-decoration: none;
-            transition: color 0.3s;
-        }
-
-        .breadcrumb a:hover {
-            color: rgb(16, 14, 14);
-        }
-
-        .page-header {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            margin-bottom: 30px;
-        }
-
-        .page-title {
-            /* color: white; */
-            font-size: 18px;
-            font-weight: 600;
-        }
-
+        .viewer-backdrop { background-color: rgba(24, 15, 24, 0.72) !important; }
+        .grid-container, .grid-container * { box-sizing: border-box; }
         .status-badge {
-            background: linear-gradient(135deg, #29805b 0%, #3b9465 100%);
-            /* background: #29805b; */
-            color: white;
-            padding: 5px 10px;
-            border-radius: 15px;
-            font-weight: 500;
-            font-size: 13px;
-            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
-            /* animation: pulse 2s infinite; */
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            background: var(--va-sage);
+            color: #fff;
+            padding: 6px 14px;
+            border-radius: 999px;
+            font-weight: 600;
+            font-size: 12.5px;
         }
-
-        @keyframes pulse {
-
-            0%,
-            100% {
-                transform: scale(1);
-            }
-
-            50% {
-                transform: scale(1.05);
-            }
-        }
-
         .grid-container {
             display: grid;
             grid-template-columns: 1fr 1fr;
-            gap: 24px;
-            margin-bottom: 24px;
+            gap: 20px;
+            margin-bottom: 20px;
         }
-
-        .card {
-            background: white;
-            border-radius: 16px;
-            padding: 28px;
-            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.1);
-            transition: transform 0.3s, box-shadow 0.3s;
+        .grid-container > .card {
+            background: var(--va-surface);
+            border: 1px solid var(--va-border);
+            border-radius: var(--va-radius-lg);
+            padding: 22px;
+            box-shadow: var(--va-shadow-sm);
+            margin-bottom: 0;
         }
-
-        .card:hover {
-            transform: translateY(-5px);
-            box-shadow: 0 15px 50px rgba(0, 0, 0, 0.15);
-        }
-
-        .card-header {
+        .grid-container .card-header {
             display: flex;
             align-items: center;
-            margin-bottom: 25px;
-            padding-bottom: 16px;
-            border-bottom: 2px solid #f0f0f0;
+            margin-bottom: 16px;
+            padding: 0 0 14px 0;
+            border-bottom: 1px solid var(--va-border);
         }
-
         .card-icon {
-            width: 48px;
-            height: 48px;
-            background: linear-gradient(135deg, var(--admin-primary) 0%, var(--admin-primary-dark) 100%);
-            border-radius: 12px;
+            width: 40px;
+            height: 40px;
+            background: var(--va-rose);
+            color: var(--va-burgundy);
+            border-radius: 10px;
             display: flex;
             align-items: center;
             justify-content: center;
-            margin-right: 16px;
-            font-size: 24px;
+            margin-right: 12px;
+            font-size: 19px;
+            flex-shrink: 0;
         }
-
-        .card-title {
-            font-size: 20px;
-            font-weight: 700;
-            color: #2d3748;
-        }
-
+        .card-title { font-size: 16px; font-weight: 600; color: var(--va-ink); margin: 0; }
         .info-row {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            padding: 14px 0;
-            border-bottom: 1px solid #f7fafc;
+            padding: 10px 0;
+            border-bottom: 1px solid var(--va-border);
         }
-
-        .info-row:last-child {
-            border-bottom: none;
-        }
-
-        .info-label {
-            color: #718096;
-            font-size: 14px;
-            font-weight: 500;
-        }
-
-        .info-value {
-            color: #2d3748;
-            font-size: 15px;
-            font-weight: 600;
-        }
-
-        .full-width {
-            grid-column: 1 / -1;
-        }
-
-        .items-container {
-            display: grid;
-            gap: 16px;
-        }
-
+        .info-row:last-child { border-bottom: none; }
+        .full-width { grid-column: 1 / -1; }
+        .items-container { display: grid; gap: 14px; }
         .item-card {
-            background: linear-gradient(135deg, #f7fafc 0%, #edf2f7 100%);
-            border-radius: 12px;
-            padding: 20px;
-            /* border-left: 4px solid var(--admin-primary); */
-            transition: all 0.3s;
+            background: var(--va-ivory-soft);
+            border: 1px solid var(--va-border);
+            border-radius: var(--va-radius-md);
+            padding: 18px;
         }
-
-        .item-card:hover {
-            background: linear-gradient(135deg, #edf2f7 0%, #e2e8f0 100%);
-            /* border-left-width: 6px; */
-        }
-
-        .item-header {
-            font-size: 16px;
-            font-weight: 700;
-            color: #2d3748;
-            margin-bottom: 12px;
-        }
-
-        .item-details {
-            display: grid;
-            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-            gap: 12px;
-        }
-
-        .item-detail {
-            display: flex;
-            flex-direction: column;
-        }
-
-        .item-detail-label {
-            font-size: 11px;
-            color: #718096;
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 4px;
-        }
-
-        .item-detail-value {
-            font-size: 14px;
-            color: #2d3748;
-            font-weight: 600;
-        }
-
+        .item-header { font-size: 15px; font-weight: 600; color: var(--va-ink); margin-bottom: 10px; }
+        .item-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; }
+        .item-detail { display: flex; flex-direction: column; }
+        .item-detail-label { font-size: 10.5px; color: var(--va-muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 3px; font-weight: 600; }
+        .item-detail-value { font-size: 13.5px; color: var(--va-ink); font-weight: 600; font-variant-numeric: tabular-nums; }
         .timeline {
             position: relative;
             display: flex;
-            align-items: center;
-            gap: 20px;
-            padding: 20px 0;
+            align-items: flex-start;
+            gap: 24px;
+            padding: 12px 4px;
             overflow-x: auto;
-            /* Allow horizontal scrolling if needed */
         }
-
-        /*  */
-
         .timeline-item {
             position: relative;
             display: flex;
             flex-direction: column;
             align-items: center;
             min-width: 120px;
-            /* Adjust as needed */
             z-index: 1;
         }
-
         .timeline-dot {
             position: relative;
-            left: 0;
-            width: 20px;
-            height: 20px;
-            background: rgb(255, 255, 255);
-            border: 3px solid var(--admin-primary);
+            width: 18px;
+            height: 18px;
+            background: #fff;
+            border: 2.5px solid var(--va-burgundy);
             border-radius: 50%;
-            box-shadow: 0 0 0 4px rgba(var(--bs-primary-rgb), 0.1);
-            margin-bottom: 12px;
+            box-shadow: 0 0 0 4px rgba(128, 11, 69, 0.1);
+            margin-bottom: 10px;
         }
-
-        /* Tick mark for all dots except the last one (unless delivered) */
         .timeline-dot::after {
             content: '';
             position: absolute;
             left: 50%;
             top: 50%;
             transform: translate(-50%, -60%) rotate(45deg);
-            width: 5px;
-            height: 9px;
-            border: solid var(--admin-primary);
+            width: 4px;
+            height: 8px;
+            border: solid var(--va-burgundy);
             border-width: 0 2px 2px 0;
         }
-
-        /* Last status - Orange background, no tick */
-        .timeline-dot:last-of-type::after {
-            display: none;
-        }
-
-        .timeline-dot:last-of-type {
-            background: linear-gradient(135deg, #ff9500 0%, #ff7b00 100%);
-            border-color: #ff9500;
-            box-shadow: 0 4px 15px rgba(255, 149, 0, 0.4);
-        }
-
-        /* Delivered status - Green background, white tick */
         .timeline-dot.delivered {
-            background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
-            border-color: #48bb78;
-            box-shadow: 0 4px 15px rgba(72, 187, 120, 0.4);
+            background: var(--va-sage);
+            border-color: var(--va-sage);
+            box-shadow: 0 0 0 4px rgba(82, 125, 100, 0.16);
         }
-
-        .timeline-dot.delivered::after {
-            display: block;
-            border-color: white;
-        }
-
-        /* Arrow between items */
-        .timeline-item:not(:last-child)::after {
-            content: '→';
-            position: absolute;
-            right: -25px;
-            top: 25px;
-            font-size: 20px;
-            color: var(--admin-primary);
-            z-index: 2;
-        }
-
-        .timeline-item:(:last-child)::after {
-
-            background: rgb(12, 10, 10);
-
-        }
-
-        .timeline-status {
-            font-weight: 600;
-            color: #2d3748;
-            font-size: 15px;
-            margin-bottom: 4px;
-            text-align: center;
-        }
-
-        .timeline-date {
-            color: #718096;
-            font-size: 13px;
-            text-align: center;
-            white-space: nowrap;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 40px;
-            color: #718096;
-            font-style: italic;
-        }
-
+        .timeline-dot.delivered::after { display: block; border-color: #fff; }
+        .timeline-status { font-weight: 600; color: var(--va-ink); font-size: 13px; margin-bottom: 2px; text-align: center; }
+        .timeline-date { color: var(--va-muted); font-size: 11.5px; text-align: center; white-space: nowrap; }
         .product-image {
-            width: 60px;
-            height: 60px;
+            width: 56px;
+            height: 70px;
             object-fit: cover;
             border-radius: 8px;
-            border: 2px solid #e0e0e0;
-            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-            transition: transform 0.2s ease;
+            border: 1px solid var(--va-border);
         }
-
-        .product-image:hover {
-            transform: scale(2.1);
-        }
-
-        .disabled-status {
-            opacity: 0.6;
-            cursor: not-allowed;
-            pointer-events: none;
-            /* prevents click */
-        }
-
+        .disabled-status { opacity: 0.65; cursor: not-allowed; pointer-events: none; }
         @media (max-width: 968px) {
-            .grid-container {
-                grid-template-columns: 1fr;
-            }
-
-            .item-details {
-                grid-template-columns: 1fr;
-            }
-
-            .product-image {
-                width: 50px;
-                height: 50px;
-            }
-
-            .product-name {
-                font-size: 16px;
-            }
+            .grid-container { grid-template-columns: 1fr; }
+            .item-details { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
     </style>
 @endpush
-@section('title', 'Order Management')
+@section('title', 'Order Details | Vanthara')
+@section('page_title', 'Order Details')
+@section('topbar_kicker', 'Commerce · Orders')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
+                <x-admin.page-header
+                    eyebrow="Commerce · Order Fulfillment"
+                    :title="'Order #VAN' . str_pad((string) $order_details->order_id, 7, '0', STR_PAD_LEFT)"
+                    :subtitle="'Placed ' . ($order_details->created_at?->format('d M Y, h:i A') ?? '—')"
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Orders', 'url' => route('orders.index')],
+                        ['label' => 'Order Details'],
+                    ]">
+                    <x-slot:actions>
+                        <a href="{{ route('orders.index') }}" class="btn btn-light btn-sm">All orders</a>
+                        @if ($order_details->invoice)
+                            <a href="{{ route('download.invoice', $order_details->invoice->invoice_number . '.pdf') }}"
+                               download="{{ $order_details->invoice->invoice_number }}.pdf"
+                               class="btn btn-primary btn-sm">
+                                <i class="bx bx-download me-1" aria-hidden="true"></i> Invoice
+                            </a>
+                        @endif
+                        @if ($order_details->latestStatus)
+                            <div class="statusBtn status-badge cur-status {{ in_array($order_details->latestStatus?->status, ['delivered', 'rejected'], true) ? 'disabled-status' : '' }}"
+                                 style="cursor: pointer;"
+                                 data-curstatus="{{ $order_details->latestStatus?->status }}"
+                                 data-id="{{ $order_details->order_id }}">
+                                <span>● {{ ucwords($order_details->latestStatus?->status) }}</span>
+                            </div>
+                        @endif
+                    </x-slot:actions>
+                </x-admin.page-header>
+
 @if($order_details->payment_method === 'cod' && $order_details->status === 'delivered' && \App\Services\Storefront\CheckoutAccess::enabled() && config('storefront.cod_enabled') && \Illuminate\Support\Facades\DB::table('storefront_checkouts')->where('order_id', $order_details->order_id)->exists())
-<section class="card mb-3"><div class="card-body"><h5>Record COD receipt</h5>
+<section class="card mb-4"><div class="card-body"><h5>Record COD receipt</h5>
 <p class="text-muted">Record actual collected cash or remittance evidence. This does not initiate a bank transfer.</p>
 <form action="{{ route('orders.cod-receipt', $order_details->order_id) }}" method="POST" class="row g-2">@csrf
 <input type="hidden" name="reference" value="{{ (string) \Illuminate\Support\Str::uuid() }}">
@@ -369,38 +180,13 @@
 <div class="col-md-2 align-self-end"><button class="btn btn-primary" type="submit">Record receipt</button></div></form></div></section>
 @endif
 
-                <div class="breadcrumb">
-                    <a href="#">Dashboard &nbsp; </a> / <span> &nbsp; Order Management</span>
-                </div>
-
-                <div class="page-header">
-                    <h1 class="page-title">ORDER DETAILS</h1>
-                    {!! $order_details->invoice
-        ? '<a href="' .
-        route('download.invoice', $order_details->invoice->invoice_number . '.pdf') .
-        '" 
-                                                                                                                                                                                                    download="' .
-        $order_details->invoice->invoice_number .
-        '.pdf" 
-                                                                                                                                                                                                       class="btn btn-success btn-sm">
-                                                                                                                                                                                                       <i class="bx bx-download"></i> Invoice
-                                                                                                                                                                                                   </a>'
-        : '' !!}
-                    @if ($order_details->latestStatus)
-                        {{-- <div class="status-badge">● {{ $order_details->latestStatus?->status ?? '' }}</div> --}}
-                        <div class="statusBtn status-badge fw-bold cur-status {{ $order_details->latestStatus?->status == 'delivered' ? 'disabled-status' : '' }}"
-                            style="cursor: pointer;" data-curstatus="{{ $order_details->latestStatus?->status }}"
-                            data-id="{{ $order_details->order_id }}">
-                            ● {{ ucwords($order_details->latestStatus?->status) }}
-                        </div>
-                    @endif
-                </div>
                 <!-- Order Timeline -->
-                <div class="card full-width">
-                    <div class="card-header">
-                        <div class="card-icon">📊</div>
+                <div class="card mb-4">
+                    <div class="card-header d-flex align-items-center">
+                        <div class="card-icon"><i class="bx bx-time-five" aria-hidden="true"></i></div>
                         <h2 class="card-title">Order Timeline</h2>
                     </div>
+                    <div class="card-body">
 
                     <div class="timeline">
                         @forelse ($order_details->statusLogs ?? [] as $logs)
@@ -421,7 +207,7 @@
                     <!-- Customer Information -->
                     <div class="card">
                         <div class="card-header">
-                            <div class="card-icon">👤</div>
+                            <div class="card-icon"><i class="bx bx-user" aria-hidden="true"></i></div>
                             <h2 class="card-title">Customer Information</h2>
                         </div>
                         <div class="info-row">
@@ -454,7 +240,7 @@
                     <!-- Payment Details -->
                     <div class="card">
                         <div class="card-header">
-                            <div class="card-icon">💳</div>
+                            <div class="card-icon"><i class="bx bx-credit-card" aria-hidden="true"></i></div>
                             <h2 class="card-title">Payment Details
                                 {{ $order_details ? '(' . ucwords($order_details->payment_method) . ')' : '' }}
                             </h2>
@@ -468,6 +254,16 @@
                             <span class="info-label">Coupon Discount</span>
                             <span class="info-value">{{ $order_details->discount ?? 0 }}</span>
                         </div>
+                        <div class="info-row">
+                            <span class="info-label">Delivery Charge</span>
+                            <span class="info-value">₹{{ number_format((float) ($order_details->delivery_charge ?? 0), 2) }}</span>
+                        </div>
+                        @if ($order_details->delivery_distance_m !== null)
+                            <div class="info-row">
+                                <span class="info-label">Delivery Distance &amp; Tier</span>
+                                <span class="info-value">{{ \App\Models\DeliveryChargeRate::formatKm((int) $order_details->delivery_distance_m) }} km ({{ $order_details->delivery_method === 'haversine' ? 'Straight-line' : ucfirst((string) $order_details->delivery_method) }}){{ $order_details->delivery_rate_name ? ' · '.$order_details->delivery_rate_name : '' }}</span>
+                            </div>
+                        @endif
                         <div class="info-row">
                             <span class="info-label">Total After Discount</span>
                             <span class="info-value">{{ $order_details->total_amount ?? 0 }}</span>
@@ -495,7 +291,7 @@
 
                     <div class="card full-width">
                         <div class="card-header mb-2">
-                            <div class="card-icon">🏠</div>
+                            <div class="card-icon"><i class="bx bx-map" aria-hidden="true"></i></div>
                             <h2 class="card-title">Delivery Address</h2>
                         </div>
                         <div class="items-container">
@@ -546,7 +342,7 @@
                     <!-- Ordered Items -->
                     <div class="card full-width">
                         <div class="card-header mb-2">
-                            <div class="card-icon">📦</div>
+                            <div class="card-icon"><i class="bx bx-shopping-bag" aria-hidden="true"></i></div>
                             <h2 class="card-title">Ordered Items</h2>
                         </div>
                         <div class="items-container">
@@ -679,7 +475,7 @@
                 <div class="page-header d-flex justify-content-end">
                     @if ($order_details->latestStatus)
                         {{-- <div class="status-badge">● {{ $order_details->latestStatus?->status ?? '' }}</div> --}}
-                        <div class="statusBtn status-badge fw-bold cur-status {{ $order_details->latestStatus?->status == 'delivered' ? 'disabled-status' : '' }}"
+                        <div class="statusBtn status-badge fw-bold cur-status {{ in_array($order_details->latestStatus?->status, ['delivered', 'rejected'], true) ? 'disabled-status' : '' }}"
                             style="cursor: pointer;" data-curstatus="{{ $order_details->latestStatus?->status }}"
                             data-id="{{ $order_details->order_id }}">
                             ● {{ ucwords($order_details->latestStatus?->status) }}

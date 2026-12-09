@@ -1,14 +1,12 @@
 <footer class="footer">
     <div class="container-fluid">
-        <div class="row">
+        <div class="row align-items-center">
             <div class="col-sm-6">
-                <script>
-                    document.write(new Date().getFullYear())
-                </script> © Vantara
+                <span>&copy; <script>document.write(new Date().getFullYear())</script> Vanthara</span>
             </div>
             <div class="col-sm-6">
                 <div class="text-sm-end d-none d-sm-block">
-                    Design & Develop by Cysgen Technologies pvt. ltd.
+                    Vanthara Commerce Administration
                 </div>
             </div>
         </div>

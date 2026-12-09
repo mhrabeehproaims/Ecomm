@@ -8,6 +8,7 @@ import { AuthAlert } from './auth-alert';
 import type { Product, ProductVariant } from '@/lib/contracts';
 import { selectedVariant, sizeAfterColour } from '@/lib/variants';
 import { QuantityStepper } from './quantity-stepper';
+import { emitGa4Ecommerce } from '@/lib/analytics';
 
 function LegacyProductActions({ productId, stock, size, name = 'Product', category, compact = false }: { productId: string; stock: number | null; size?: string | null; name?: string; category?: string | null; compact?: boolean }) {
   const availableSize = size?.trim();
@@ -62,7 +63,7 @@ function VariantActions({ product, compact = false, onSelection }: Props & { pro
     if (busyRef.current || !available) return;
     if (!variant || !variant.available) { setPrompt(true); choices.current?.querySelector<HTMLButtonElement>('button:not([disabled])[aria-pressed="false"]')?.focus(); return; }
     busyRef.current=true; setBusy(true); setMessage('');
-    try { const result=await customerApi<{message:string}>('cart-add',{product_id:product.product_id,variant_id:variant.variant_id,quantity});setMessage(result.message); }
+    try { const result=await customerApi<{message:string}>('cart-add',{product_id:product.product_id,variant_id:variant.variant_id,quantity});setMessage(result.message); emitGa4Ecommerce({ event: 'add_to_cart', currency: 'INR', value: Number(variant.price ?? 0) * quantity, items: [{ item_id: variant.sku || product.public_id || product.product_name, item_name: product.product_name, item_category: product.category, item_brand: product.brand, item_variant: [variant.colour, variant.size].filter(Boolean).join(' / '), price: Number(variant.price ?? 0), quantity }] }); }
     catch(error){ if(error instanceof CustomerClientError && [401,403].includes(error.status))setSignIn(true);else setMessage(error instanceof Error ? error.message : 'Please try again.'); }
     finally { busyRef.current=false;setBusy(false); }
   }

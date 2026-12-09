@@ -11,6 +11,7 @@ final class PaymentService
 
     public function start(int $customer, int $orderId): array
     {
+        CheckoutAccess::assertRazorpayCheckoutEnabled();
         CheckoutAccess::assertGateway();
         [$attempt, $create] = DB::transaction(function () use ($customer, $orderId) {
             app(CheckoutService::class)->lockCustomer($customer);

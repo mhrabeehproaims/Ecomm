@@ -1,38 +1,27 @@
 @extends('layouts.app')
-@section('title', 'Notifications | Vantara')
+@section('title', 'Notifications | Vanthara')
+@section('page_title', 'Notifications')
+@section('topbar_kicker', 'Alerts')
 @push('styles')
     <style>
-        .notification-row:hover {
-            background-color: #f8f9fa;
-            transition: background-color 0.2s;
-        }
-
-        .notification-row.table-warning:hover {
-            background-color: #fff3cd;
-        }
+        .notification-row:hover { background-color: #fcf7f9; transition: background-color 0.2s; }
+        .notification-row.table-warning { background-color: var(--va-gold-soft); }
+        .notification-row.table-warning:hover { background-color: #f3e8d2; }
     </style>
 @endpush
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Notifications</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Notifications</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
+                <x-admin.page-header
+                    eyebrow="Store Alerts"
+                    title="Notifications"
+                    subtitle="Review unread order, inventory, and return notifications."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Notifications'],
+                    ]" />
                 <div class="row flex justify-content-center">
 
                     <div class="col-12">
@@ -60,7 +49,7 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($notifications as $notification)
+                                        @forelse ($notifications as $notification)
                                             @php
                                                 if ($notification->notifiable_type === 'App\Models\Order') {
                                                     $url = route('order.show', encrypt($notification->notifiable_id));
@@ -115,7 +104,16 @@
                                                     </button>
                                                 </td>
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr>
+                                                <td colspan="6" class="p-0">
+                                                    <x-admin.empty-state
+                                                        icon="bx bx-bell"
+                                                        title="No notifications"
+                                                        description="Store order, low-stock, and return notifications will appear here." />
+                                                </td>
+                                            </tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                                 {{ $notifications->links() }}

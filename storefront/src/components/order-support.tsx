@@ -1,7 +1,58 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 import { customerApi } from '@/lib/customer-client';
 import type { ExchangeVariantOption, Order, OrderTracking, ReturnEligibility } from '@/lib/customer-contracts';
+
+const STATUS_LABELS: Record<string, string> = {
+  ordered: 'Order Placed',
+  confirmed: 'Order Confirmed',
+  processing: 'Processing',
+  shipped: 'Shipped',
+  ontransist: 'In Transit',
+  out_for_delivery: 'Out for Delivery',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  rejected: 'Rejected',
+};
+
+function formatTimelineStamp(raw: string): { date: string; time: string } {
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) {
+    return { date: raw, time: '' };
+  }
+  return {
+    date: new Intl.DateTimeFormat('en-IN', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'Asia/Kolkata',
+    }).format(parsed),
+    time: new Intl.DateTimeFormat('en-IN', {
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+      timeZone: 'Asia/Kolkata',
+    }).format(parsed),
+  };
+}
+
+function buildTimelineSteps(events: OrderTracking['events']) {
+  return events.map((event, idx) => {
+    const key = event.status.toLowerCase();
+    const label = STATUS_LABELS[key] || event.status.replaceAll('_', ' ');
+    const stamp = formatTimelineStamp(event.changed_at);
+    const terminated = key === 'cancelled' || key === 'rejected';
+    return {
+      key: `${event.status}-${event.changed_at}-${idx}`,
+      label,
+      subtitle: stamp.date ? `Updated on ${stamp.date}` : event.changed_at,
+      time: stamp.time,
+      completed: true,
+      current: idx === events.length - 1 && !terminated,
+    };
+  });
+}
 
 export function OrderSupport({ order, refreshed }: { order: Order; refreshed: () => Promise<void> }) {
   const [eligibility, setEligibility] = useState<ReturnEligibility | null>(null), [tracking, setTracking] = useState<OrderTracking | null>(null);
@@ -21,7 +72,35 @@ export function OrderSupport({ order, refreshed }: { order: Order; refreshed: ()
       setBusy(true); setError(''); try { await customerApi('order-cancel', { order_id: order.order_id }); setMessage('Reservation cancelled. Your bag is saved.'); await refreshed(); } catch (e) { setError(e instanceof Error ? e.message : 'Cancellation could not be confirmed.'); } finally { setBusy(false); }
     }}>Cancel unpaid reservation</button></div>}
     {order.address_snapshot && <section className="order-address"><h3>Delivery address</h3><p>{order.address_snapshot.address_line1}{order.address_snapshot.address_line2 ? `, ${order.address_snapshot.address_line2}` : ''}<br />{order.address_snapshot.city}, {order.address_snapshot.state} {order.address_snapshot.postal_code}</p></section>}
-    {tracking && <section className="order-tracking"><h3>Order updates</h3>{tracking.tracking_number && <p>Tracking reference: {tracking.tracking_number}</p>}<ol>{tracking.events.map((event, i) => <li key={`${event.changed_at}-${i}`}><strong>{event.status === 'ontransist' ? 'In transit' : event.status}</strong><span>{event.changed_at}</span></li>)}</ol><p className="form-help">Carrier tracking updates are not connected. These are the recorded Vanthara order updates.</p></section>}
+    {tracking && (() => {
+      const steps = buildTimelineSteps(tracking.events);
+      return (
+        <section className="order-tracking">
+          <h3>Order updates</h3>
+          {tracking.tracking_number && <p className="order-tracking-ref">Tracking reference: <strong>{tracking.tracking_number}</strong></p>}
+          <ol className="order-timeline">
+            {steps.map(step => (
+              <li
+                key={step.key}
+                className={`order-timeline-step ${step.completed ? 'is-completed' : 'is-pending'} ${step.current ? 'is-current' : ''}`}
+              >
+                <span className="order-timeline-marker" aria-hidden="true">
+                  {step.completed ? <Check size={14} strokeWidth={2.75} /> : null}
+                </span>
+                <div className="order-timeline-card">
+                  <div className="order-timeline-head">
+                    <strong>{step.label}</strong>
+                    {step.time && <span className="order-timeline-time">{step.time}</span>}
+                  </div>
+                  <span className="order-timeline-sub">{step.subtitle}</span>
+                </div>
+              </li>
+            ))}
+          </ol>
+          {/* <p className="form-help">Carrier tracking updates are not connected. These are the recorded Vanthara order updates.</p> */}
+        </section>
+      );
+    })()}
     {order.status === 'delivered' && <section className="return-request"><h3>Request a return</h3><p className="form-help">Eligibility depends on your recorded delivery date, payment, policy and remaining purchased quantity. Requests require review.</p>{!eligibility ? <p>Checking return eligibility…</p> : eligibility.items.some(i => i.eligible) ? <ReturnForm order={order} eligibility={eligibility} submitted={saved} /> : <p>No items are currently eligible for another return request.</p>}</section>}
   </div>;
 }

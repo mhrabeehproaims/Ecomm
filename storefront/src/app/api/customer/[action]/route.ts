@@ -6,9 +6,9 @@ import { customerOriginAllowed } from '@/lib/customer-origin';
 import { getProduct, getProducts } from '@/lib/api';
 import { activeRecommendations } from '@/lib/catalog';
 import { productSchema } from '@/lib/contracts';
-import { addressInput, customerSchema, loginInput, productId, profileInput, quantity, registerInput, quoteSchema, returnEligibilitySchema, trackingSchema } from '@/lib/customer-contracts';
+import { addressInput, customerReviewSchema, customerSchema, loginInput, productId, profileInput, quantity, registerInput, quoteSchema, returnEligibilitySchema, trackingSchema } from '@/lib/customer-contracts';
 import { customerCart, estimatedSubtotal } from '@/lib/customer-cart';
-import { currentCustomer, customerOrders, customerRequest, CustomerError, isolatedTransactionsEnabled, sessionSecret, tokenFromCookie } from '@/lib/customer-server';
+import { checkoutAvailability, currentCustomer, customerOrders, customerRequest, CustomerError, sessionSecret, tokenFromCookie } from '@/lib/customer-server';
 import { openSession, sealSession, sessionCookie, sessionLifetime } from '@/lib/session-crypto';
 import { deliveryStateCode } from '@/lib/delivery-states';
 
@@ -33,11 +33,19 @@ async function auth() {
   if (!token) throw new CustomerError(401, 'Please sign in to continue.');
   return { token, customer: await currentCustomer(token) };
 }
-async function sandbox() { if (!await isolatedTransactionsEnabled()) throw new CustomerError(503, 'Test checkout and payments are unavailable. Production activation is disabled.'); }
+async function requireActiveCheckout() {
+  const availability = await checkoutAvailability();
+  if (!availability.enabled) {
+    throw new CustomerError(503, 'Checkout and payments are temporarily unavailable.');
+  }
+  return availability;
+}
 
 export async function GET(request: NextRequest, context: Context) {
   try {
     const { action } = await context.params;
+    const rawSid = request.headers.get('x-vanthara-session') || '';
+    const sidHeaders: Record<string, string> = /^[A-Za-z0-9_-]{12,64}$/.test(rawSid) ? { 'X-Vanthara-Session': rawSid } : {};
     if (action === 'shopping-state') {
       const token = await tokenFromCookie();
       if (!token) throw new CustomerError(401, 'Please sign in to continue.');
@@ -54,9 +62,18 @@ export async function GET(request: NextRequest, context: Context) {
       }
     }
     if (action === 'capabilities') {
-      const enabled = await isolatedTransactionsEnabled();
-      const capabilities = enabled ? await customerRequest('checkout/capabilities', null) : {};
-      return json({ sandboxCheckout: enabled, paymentTestConfigured: enabled && capabilities.paymentTestConfigured === true, codEnabled: enabled && capabilities.codEnabled === true });
+      const availability = await checkoutAvailability();
+      return json({
+        sandboxCheckout: availability.mode === 'sandbox',
+        checkoutEnabled: availability.enabled,
+        checkoutMode: availability.mode,
+        paymentTestConfigured: availability.paymentTestConfigured,
+        paymentConfigured: availability.paymentConfigured,
+        codEnabled: availability.codEnabled,
+        razorpayEnabled: availability.razorpayEnabled,
+        availablePaymentMethods: availability.availablePaymentMethods,
+        defaultPaymentMethod: availability.defaultPaymentMethod,
+      });
     }
     const { token, customer } = await auth();
     if (action === 'document') {
@@ -90,6 +107,8 @@ export async function POST(request: NextRequest, context: Context) {
     let input: unknown;
     try { input = JSON.parse(text); } catch { return json({ message: 'Invalid request body.' }, 400); }
     const { action } = await context.params;
+    const rawSid = request.headers.get('x-vanthara-session') || '';
+    const sidHeaders: Record<string, string> = /^[A-Za-z0-9_-]{12,64}$/.test(rawSid) ? { 'X-Vanthara-Session': rawSid } : {};
     if (action === 'register') {
       sessionSecret();
       const data = registerInput.parse(input); throttle(data.phone);
@@ -147,7 +166,7 @@ export async function POST(request: NextRequest, context: Context) {
       if (data.variant_id && !variant) throw new CustomerError(422,'This variant is unavailable.');
       const existing = cart.filter(line => variant ? line.variantId === variant.variant_id : p.public_id ? line.publicId === p.public_id : line.productId === p.product_id).reduce((sum,line)=>sum+line.quantity,0);
       if (existing + data.quantity > (variant ? variant.stock : Number(p.stock)) || existing + data.quantity > 99 || (variant && !variant.available)) throw new CustomerError(422,'The requested quantity is not available.');
-      await customerRequest('cart', token, 'POST', variant ? { ...data, variant_id: variant.variant_id } : data);
+      await customerRequest('cart', token, 'POST', variant ? { ...data, variant_id: variant.variant_id } : data, sidHeaders);
       return json({ message: 'Added to your bag.', items: await customerCart(token) });
     }
     if (action === 'cart-update' || action === 'cart-remove') {
@@ -155,7 +174,7 @@ export async function POST(request: NextRequest, context: Context) {
       const line = (await customerCart(token)).find(item => item.id === data.item_id);
       if (!line) throw new CustomerError(404, 'Bag item not found.');
       if (action === 'cart-update' && data.quantity! > line.stock) throw new CustomerError(422, 'The requested quantity is not available.');
-      await customerRequest(action === 'cart-update' ? 'cart/update-count' : 'cart/remove-item', token, 'POST', { product_id: line.productId, variant_id:line.variantId, cart_id:line.id, ...(action === 'cart-update' ? { count: data.quantity } : {}) });
+      await customerRequest(action === 'cart-update' ? 'cart/update-count' : 'cart/remove-item', token, 'POST', { product_id: line.productId, variant_id:line.variantId, cart_id:line.id, ...(action === 'cart-update' ? { count: data.quantity } : {}) }, sidHeaders);
       return json({ items: await customerCart(token), message: 'Bag updated.' });
     }
     if (action === 'coupon') {
@@ -163,14 +182,20 @@ export async function POST(request: NextRequest, context: Context) {
       const result = await customerRequest('coupon/validate', token, 'POST', { coupon_code });
       return json({ message: 'Coupon is valid. Review the full delivery quote at checkout.', coupon_code, discount_minor: z.number().int().nonnegative().parse(result.discount_minor) });
     }
+    if (action === 'preview') {
+      const data = z.object({ address_id: id, coupon_code: z.string().trim().max(100).default(''), payment_method: z.enum(['cod', 'online']).default('online') }).parse(input);
+      const result = await customerRequest('checkout/preview', token, 'POST', data);
+      const preview = quoteSchema.omit({ quote_id: true, expires_at: true }).parse(result.preview);
+      return json({ transactional: false, checkoutMode: result.checkout_mode || 'disabled', preview });
+    }
     if (action === 'quote') {
-      await sandbox();
+      await requireActiveCheckout();
       const data = z.object({ address_id: id, coupon_code: z.string().trim().max(100).default(''), payment_method: z.enum(['cod', 'online']) }).parse(input);
-      const result = await customerRequest('checkout/quote', token, 'POST', data);
+      const result = await customerRequest('checkout/quote', token, 'POST', data, sidHeaders);
       return json({ quote: quoteSchema.extend({ quote_id: z.uuid(), expires_at: z.string() }).parse(result.quote) });
     }
     if (action === 'checkout') {
-      await sandbox();
+      await requireActiveCheckout();
       const data = z.object({ quote_id: z.uuid(), idempotency_key: z.uuid() }).parse(input);
       const result = await customerRequest('checkout/orders', token, 'POST', data);
       const order_id = z.object({ order_id: id }).parse(result.order).order_id;
@@ -179,7 +204,7 @@ export async function POST(request: NextRequest, context: Context) {
       return json({ order, message: 'Test order recorded. Online payment awaits verified capture.' }, 201);
     }
     if (action === 'order-cancel') {
-      await sandbox();
+      await requireActiveCheckout();
       const { order_id } = z.object({ order_id: id }).parse(input);
       await customerRequest(`orders/${order_id}/cancel`, token, 'POST', {});
       return json({ message: 'Reservation cancelled. Your bag is saved.' });
@@ -205,13 +230,56 @@ export async function POST(request: NextRequest, context: Context) {
       });
       return json({ message: 'Return request submitted for review. A refund or replacement is not yet approved.' });
     }
+    if (action === 'review-submit') {
+      const data = z.object({
+        order_item_id: id,
+        product_id: productId.optional(),
+        variant_id: id.nullable().optional(),
+        rating: z.number().int().min(1).max(5),
+        title: z.string().trim().max(120).optional(),
+        comment: z.string().trim().min(1, 'Please share a written review.').max(2000),
+        fit_feedback: z.enum(['runs_small', 'true_to_size', 'runs_large']).nullable().optional(),
+      }).parse(input);
+      const result = await customerRequest(`order-items/${data.order_item_id}/review`, token, 'POST', {
+        rating: data.rating,
+        title: data.title || null,
+        comment: data.comment,
+        fit_feedback: data.fit_feedback ?? null,
+        ...(data.product_id ? { product_id: data.product_id } : {}),
+        ...(data.variant_id ? { variant_id: data.variant_id } : {}),
+      });
+      return json({
+        message: typeof result.message === 'string' ? result.message : 'Your verified review has been submitted.',
+        review: customerReviewSchema.parse(result.review),
+      }, 201);
+    }
+    if (action === 'review-update') {
+      const data = z.object({
+        review_id: id,
+        rating: z.number().int().min(1).max(5),
+        title: z.string().trim().max(120).optional(),
+        comment: z.string().trim().min(1, 'Please share a written review.').max(2000),
+        fit_feedback: z.enum(['runs_small', 'true_to_size', 'runs_large']).nullable().optional(),
+      }).parse(input);
+      const result = await customerRequest(`reviews/${data.review_id}`, token, 'PATCH', {
+        rating: data.rating,
+        title: data.title || null,
+        comment: data.comment,
+        fit_feedback: data.fit_feedback ?? null,
+      });
+      return json({
+        message: typeof result.message === 'string' ? result.message : 'Your review has been updated.',
+        review: customerReviewSchema.parse(result.review),
+      });
+    }
     if (action === 'payment-start') {
-      await sandbox();
+      const availability = await requireActiveCheckout();
       const { order_id } = z.object({ order_id: id }).parse(input);
       const order = (await customerOrders(token)).find(o => o.order_id === order_id);
       if (!order || order.checkout_state !== 'reserved' || ['paid', 'refunded', 'partially_refunded'].includes(order.payment_status || '')) throw new CustomerError(422, 'This order is not payable.');
       const result = await customerRequest('razorpay/payment', token, 'POST', { order_id });
-      const key = z.string().regex(/^rzp_test_/).parse(result.razorpayKey);
+      const keyPattern = availability.mode === 'live' ? /^rzp_(live|test)_/ : /^rzp_test_/;
+      const key = z.string().regex(keyPattern).parse(result.razorpayKey);
       const providerId = z.string().min(1).parse(result.razorpayOrderId);
       if (process.env.STOREFRONT_RAZORPAY_TEST_KEY && process.env.STOREFRONT_RAZORPAY_TEST_KEY !== key) throw new CustomerError(502, 'Payment configuration mismatch.');
       const amount = Math.round(order.total_amount * 100);
@@ -221,7 +289,7 @@ export async function POST(request: NextRequest, context: Context) {
       return response;
     }
     if (action === 'payment-confirm' || action === 'payment-failed') {
-      await sandbox();
+      await requireActiveCheckout();
       const data = z.object({ razorpay_payment_id: z.string().min(1).max(100), razorpay_order_id: z.string().min(1).max(100), razorpay_signature: action === 'payment-confirm' ? z.string().regex(/^[a-f0-9]{64}$/) : z.string().optional() }).parse(input);
       const contextValue = openSession(request.cookies.get('vanthara_payment')?.value, sessionSecret());
       if (!contextValue) throw new CustomerError(403, 'Payment session expired.');

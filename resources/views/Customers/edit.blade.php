@@ -3,34 +3,27 @@
     <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
     <link rel="stylesheet" href="{{ asset('assets/css/upload_product_image.css') }}">
 @endpush
-@section('title', 'Vantara | Create Product')
+@section('title', 'Vantara | Edit Customer')
+@section('topbar_kicker', 'Customers')
+@section('page_title', 'Edit Customer')
 @section('content')
 
     <div class="main-content">
-        <div class="page-content" style="background-color: rgb(254, 253, 253)">
+        <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
+                <x-admin.page-header
+                    eyebrow="Customer Profile"
+                    title="Edit Customer"
+                    subtitle="Update customer contact and profile information."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => route('home')],
+                        ['label' => 'Customers', 'url' => route('customers.index')],
+                        ['label' => 'Edit Customer'],
+                    ]"
+                />
 
                 <div class="card-body">
-                    <div class="row">
-                        <div class="col-12">
-                            <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-
-                                <div class="page-title-left">
-                                    <h4 class="mb-1 font-size-24">Add New Product</h4>
-                                    <span class="text-muted">Add a new product to your store</span>
-                                </div>
-
-                                <div class="page-title-right">
-                                    <ol class="breadcrumb m-0">
-                                        <li class="breadcrumb-item"><a href="javascript:void(0);">Dashboard</a></li>
-                                        <li class="breadcrumb-item">Create Product</li>
-                                    </ol>
-                                </div>
-
-                            </div>
-                        </div>
-                    </div>
 
                     <div class="row my-2">
                         <div class="col-xl-6">

@@ -83,3 +83,7 @@ Artisan::command('storefront:archive-documents', function () {
 Artisan::command('storefront:recover-refund-intent {intent} {provider_refund}', function () {
     $this->line(json_encode(app(\App\Services\Storefront\RefundService::class)->recoverIntent($this->argument('intent'), $this->argument('provider_refund'))));
 })->purpose('Recover a bound test refund intent without resubmitting funds');
+
+\Illuminate\Support\Facades\Schedule::command('analytics:prune --days='.(int) config('storefront.analytics_retention_days', 90))
+    ->dailyAt('03:15')
+    ->withoutOverlapping(30);

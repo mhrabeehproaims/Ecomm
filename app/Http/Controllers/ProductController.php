@@ -20,7 +20,7 @@ class ProductController extends Controller
 {
     public function index()
     {
-        $products = Product::with(['category', 'brand', 'primaryImage', 'variants.colour', 'variants.size'])->orderBy('product_id', 'desc')->get();
+        $products = Product::with(['category', 'brand', 'primaryImage', 'fabric', 'fitType', 'variants.colour', 'variants.size'])->orderBy('product_id', 'desc')->get();
 
         return view('Product.products', ['products' => $products]);
     }

@@ -38,7 +38,6 @@ final class PublicCatalogueData
             'gallery' => $product->images->map(fn ($image) => ['id' => $image->image_id, 'path' => $image->image_path, 'colour_id' => $image->colour_id, 'alt' => $image->alt_text ?? $product->product_name, 'primary' => (bool) $image->is_primary, 'order' => $image->display_order])->values()->all(),
             'size_chart' => $chart && $chart->status ? ['name' => $chart->name, 'unit' => $chart->measurement_unit, 'definitions' => $chart->definitions,
                 'measurements' => collect($chart->measurements)->map(fn ($values, $sizeId) => ['size_id' => (int) $sizeId, 'size' => $chartSizes->get((int) $sizeId), 'values' => $values])->values()->all(), 'instructions' => $chart->instructions] : null,
-            'seo' => ['title' => $product->meta_title, 'description' => $product->meta_description, 'canonical' => $product->canonical_url],
             // Keep the legacy field names without exposing confidential wholesale/operational data.
             'wholesale' => null, 'minimum_stock' => null,
             'stock' => $product->variant_inventory ? min(99, $variants->sum('stock')) : min(99, max(0, $product->stock))];

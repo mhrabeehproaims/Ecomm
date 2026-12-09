@@ -74,7 +74,6 @@ abstract class ProductRequest extends FormRequest
         $r = [
             'product_name' => 'required|string|min:2|max:150', 'product_desc' => 'nullable|string|max:50000', 'health_benefit' => 'nullable|string|max:50000', 'product_highlights' => 'nullable|string|max:50000',
             'style_code' => ['nullable', 'string', 'max:80', 'regex:/^[A-Za-z0-9_-]+$/D', Rule::unique('products')->ignore($id, 'product_id')],
-            'slug' => ['nullable', 'string', 'max:180', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', Rule::unique('products')->ignore($id, 'product_id')],
             'status' => 'sometimes|boolean', 'category' => ['required', 'integer', $active('categories', 'categ_id')],
             'subcategory' => ['nullable', 'integer', $active('sub_categories', 'subCat_id')->where('cat_id', $this->input('category'))],
             'product_brand' => ['required', 'integer', $active('brands', 'brand_id')],
@@ -91,7 +90,6 @@ abstract class ProductRequest extends FormRequest
             'size_chart_id' => ['nullable', 'integer', Rule::exists('size_charts', 'id')->where('size_group_id', $this->input('size_group_id'))->when(! $this->sameSavedProductValue('size_chart_id'), fn ($rule) => $rule->where('status', 1))],
             'clothing_specs' => 'nullable|array:waist,rise,inseam,length', 'clothing_specs.*' => 'nullable|string|max:100',
             'package_dimensions' => 'nullable|array:length,width,height,unit', 'package_dimensions.length' => 'nullable|numeric|min:0', 'package_dimensions.width' => 'nullable|numeric|min:0', 'package_dimensions.height' => 'nullable|numeric|min:0', 'package_dimensions.unit' => 'nullable|in:cm,inches',
-            'meta_title' => 'nullable|string|max:160', 'meta_description' => 'nullable|string|max:320', 'canonical_url' => 'nullable|url:http,https|max:500',
             'variants' => 'sometimes|array|min:1|max:500',
             'variants.*' => 'array:variant_id,colour_id,size_id,sku,barcode,opening_stock,minimum_stock,mrp,retail,wholesale,special_price,status',
             'variants.*.variant_id' => ['nullable', 'integer', 'distinct', Rule::exists('product_variants', 'variant_id')->where('product_id', $id ?? 0)],

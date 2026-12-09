@@ -28,6 +28,7 @@ Route::get('/user', function (Request $request) {
 Route::post('create-customer', [CustomersController::class, 'store'])->middleware('throttle:customer-auth');
 Route::post('login', [AuthController::class, 'login'])->middleware('throttle:customer-auth')->name('login');
 Route::get('checkout/capabilities', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'capabilities']);
+Route::get('delivery-charges', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'deliveryCharges']);
 Route::post('razorpay/webhook', [PaymentController::class, 'webhook'])->middleware('throttle:120,1');
 
 Route::post('customer-enquiry', [UtilityController::class, 'sendEnquiryMail']);
@@ -35,6 +36,7 @@ Route::post('customer-enquiry', [UtilityController::class, 'sendEnquiryMail']);
 Route::apiResource('api-categories', CategoryController::class);
 Route::apiResource('api-sub-categories', SubCategory::class);
 Route::apiResource('api-products', ProductController::class)->middleware('optional.sanctum')->only(['index', 'show']);
+Route::get('products/{id}/reviews', [\App\Http\Controllers\Api\ProductReviewController::class, 'index']);
 Route::get('products_by_category/{categ_id}', [UtilityController::class, 'getProductsByCategory'])->name('products_by_category');
 Route::get('products_by_SubCategory/{sub_categ_id}', [UtilityController::class, 'getProductsBySubCategory'])->name('products_by_Subcategory');
 Route::get('products_by_Brand/{brand_id}', [UtilityController::class, 'getProductsByBrand'])->name('products_by_brand');
@@ -46,7 +48,8 @@ Route::get('brands', [UtilityController::class, 'get_all_brands']);
 Route::get('top-selling', [UtilityController::class, 'top_selling_products']);
 Route::get('get-coupons', [CouponApiController::class, 'getAllCoupons']);
 Route::get('return-policies', [UtilityController::class, 'getAllPolicies']);
-Route::post('track-visit', [AnalyticsController::class, 'trackVisit'])->middleware('optional.sanctum');
+Route::post('track-visit', [AnalyticsController::class, 'trackVisit'])->middleware(['optional.sanctum', 'throttle:analytics-ingest']);
+Route::post('analytics/events', [\App\Http\Controllers\Api\StorefrontAnalyticsController::class, 'store'])->middleware(['optional.sanctum', 'throttle:analytics-ingest']);
 
 Route::middleware(['auth:sanctum', \App\Http\Middleware\ActiveCustomer::class, 'throttle:customer-api'])->group(function () {
     Route::get('shopping-state', \App\Http\Controllers\Api\ShoppingStateController::class);
@@ -60,6 +63,7 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\ActiveCustomer::class, '
     Route::apiResource('delivery-address', DeliveryAddressController::class);
     Route::delete('customers/delete-account', [CustomersController::class, 'destroy']);
     Route::post('cart/checkout', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'place'])->middleware('throttle:customer-checkout');
+    Route::post('checkout/preview', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'preview'])->middleware('throttle:customer-checkout');
     Route::post('checkout/quote', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'quote'])->middleware('throttle:customer-checkout');
     Route::post('checkout/orders', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'place'])->middleware('throttle:customer-checkout');
     Route::get('purchase/history', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'history']);
@@ -70,6 +74,9 @@ Route::middleware(['auth:sanctum', \App\Http\Middleware\ActiveCustomer::class, '
     Route::get('orders/{order}/return-eligibility', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'eligibility'])->whereNumber('order');
     Route::get('/order-items/{orderItemId}/comments', [CommentController::class, 'show']);
     Route::post('/order-items/{orderItemId}/comments', [CommentController::class, 'store']);
+    Route::get('order-items/{orderItemId}/review', [\App\Http\Controllers\Api\ProductReviewController::class, 'showForOrderItem'])->whereNumber('orderItemId');
+    Route::post('order-items/{orderItemId}/review', [\App\Http\Controllers\Api\ProductReviewController::class, 'store'])->whereNumber('orderItemId')->middleware('throttle:customer-reviews');
+    Route::patch('reviews/{reviewId}', [\App\Http\Controllers\Api\ProductReviewController::class, 'update'])->whereNumber('reviewId')->middleware('throttle:customer-reviews');
     Route::post('/coupon/validate', [\App\Http\Controllers\Api\StorefrontCheckoutController::class, 'coupon']);
     Route::post('checkout-click', [CheckoutEventController::class, 'checkoutClick']);
     Route::resource('sales-return/save', SalesReturnController::class)->only('store');

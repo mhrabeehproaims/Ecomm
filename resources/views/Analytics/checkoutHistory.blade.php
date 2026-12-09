@@ -2,163 +2,69 @@
 @push('styles')
     <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
     <style>
-        .modal-content {
-            border: none;
-            border-radius: 16px;
-            overflow: hidden;
-            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.15);
-        }
-
-        .modal-header {
-            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-            color: white;
-            padding: 24px 28px;
-            border: none;
-        }
-
-        .modal-title {
-            font-size: 22px;
-            font-weight: 700;
-            display: flex;
-            align-items: center;
-            gap: 12px;
-        }
-
-        .modal-title i {
-            font-size: 24px;
-        }
-
-        .btn-close {
-            filter: brightness(0) invert(1);
-            opacity: 0.8;
-        }
-
-        .btn-close:hover {
-            opacity: 1;
-        }
-
-        .modal-body {
-            padding: 32px 28px;
-            background: #f8f9fa;
-        }
-
         .detail-card {
-            background: white;
-            border-radius: 12px;
-            padding: 20px;
-            margin-bottom: 16px;
-            border: 1px solid #e9ecef;
-            transition: all 0.3s ease;
+            background: var(--va-ivory-soft);
+            border-radius: var(--va-radius-md);
+            padding: 18px;
+            margin-bottom: 14px;
+            border: 1px solid var(--va-border);
         }
-
-        .detail-card:hover {
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-            transform: translateY(-2px);
-        }
-
-        .detail-card:last-child {
-            margin-bottom: 0;
-        }
-
+        .detail-card:last-child { margin-bottom: 0; }
         .detail-label {
             display: flex;
             align-items: center;
-            gap: 10px;
-            font-size: 13px;
+            gap: 8px;
+            font-size: 12px;
             font-weight: 600;
             text-transform: uppercase;
-            color: #6c757d;
-            letter-spacing: 0.5px;
-            margin-bottom: 10px;
+            color: var(--va-muted);
+            letter-spacing: 0.06em;
+            margin-bottom: 8px;
         }
-
-        .detail-label i {
-            color: #667eea;
-            font-size: 16px;
-        }
-
-        .detail-value {
-            font-size: 16px;
-            color: #212529;
-            font-weight: 500;
-            padding-left: 26px;
-        }
-
-        .product-list {
-            padding-left: 26px;
-        }
-
+        .detail-label i { color: var(--va-burgundy); font-size: 15px; }
+        .detail-value { font-size: 15px; color: var(--va-ink); font-weight: 500; padding-left: 24px; }
+        .product-list { padding-left: 24px; }
         .product-item {
-            background: #f8f9fa;
-            padding: 12px 16px;
+            background: #fff;
+            padding: 10px 14px;
             border-radius: 8px;
             margin-bottom: 8px;
             display: flex;
             align-items: center;
             gap: 12px;
-            border-left: 3px solid #667eea;
+            border: 1px solid var(--va-border);
+            border-left: 3px solid var(--va-burgundy);
         }
-
-        .product-item:last-child {
-            margin-bottom: 0;
-        }
-
-        .product-name {
-            font-weight: 600;
-            color: #495057;
-            flex: 1;
-        }
-
+        .product-item:last-child { margin-bottom: 0; }
+        .product-name { font-weight: 600; color: var(--va-ink); flex: 1; }
         .product-qty {
-            background: #667eea;
-            color: white;
-            padding: 4px 12px;
-            border-radius: 20px;
+            background: var(--va-burgundy);
+            color: #fff;
+            padding: 3px 10px;
+            border-radius: 999px;
             font-size: 12px;
             font-weight: 600;
-        }
-
-        .empty-state {
-            text-align: center;
-            padding: 20px;
-            color: #6c757d;
-            font-style: italic;
-        }
-
-        @media (max-width: 768px) {
-            .modal-body {
-                padding: 24px 20px;
-            }
-
-            .detail-card {
-                padding: 16px;
-            }
         }
     </style>
 @endpush
 
-@section('title', 'Cart Product Management')
+@section('title', 'Checkout History | Vanthara')
+@section('page_title', 'Checkout History')
+@section('topbar_kicker', 'Overview · Analytics')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Checkout History</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Checkout History</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
+                <x-admin.page-header
+                    eyebrow="Analytics · Cart Funnel"
+                    title="Checkout History"
+                    subtitle="Customer checkout click events and basket snapshots."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Analytics', 'url' => route('admin.analytics')],
+                        ['label' => 'Checkout History'],
+                    ]" />
                 <div class="row">
                     <div class="col-12">
 

@@ -10,6 +10,7 @@ use App\Http\Controllers\Categories;
 use App\Http\Controllers\CheckoutEventController;
 use App\Http\Controllers\CouponController;
 use App\Http\Controllers\Customers;
+use App\Http\Controllers\DeliveryChargeController;
 use App\Http\Controllers\DeliveryPartnerController;
 use App\Http\Controllers\FeaturedProductController;
 use App\Http\Controllers\NotificationController;
@@ -81,6 +82,15 @@ Route::middleware('AuthMiddleware')->group(function () {
         Route::patch('delivery_partners/switchStatus/{delivery_partner}', [DeliveryPartnerController::class, 'switchStatus']);
     });
 
+    Route::middleware('can:manage-delivery-charges')->group(function () {
+        Route::get('delivery-charges', [DeliveryChargeController::class, 'index'])->name('delivery_charges.index');
+        Route::put('delivery-charges/settings', [DeliveryChargeController::class, 'updateSettings'])->name('delivery_charges.settings.update');
+        Route::post('delivery-charges', [DeliveryChargeController::class, 'store'])->name('delivery_charges.store');
+        Route::put('delivery-charges/{deliveryCharge}', [DeliveryChargeController::class, 'update'])->name('delivery_charges.update');
+        Route::patch('delivery-charges/{deliveryCharge}/status', [DeliveryChargeController::class, 'toggleStatus'])->name('delivery_charges.status');
+        Route::delete('delivery-charges/{deliveryCharge}', [DeliveryChargeController::class, 'destroy'])->name('delivery_charges.destroy');
+    });
+
     Route::middleware('can:manage-customers')->group(function () {
         Route::resource('customers', Customers::class);
         Route::get('/customers/purchase-history/{id}', [Customers::class, 'purchase_history'])->name('customers.purchaseHistory');
@@ -133,8 +143,21 @@ Route::middleware('AuthMiddleware')->group(function () {
     Route::get('admin-profile', [AdminController::class, 'index'])->name('admin.profile');
     Route::put('admin-profile-update', [AdminController::class, 'profile_update'])->name('profile.update');
 
+    Route::middleware('can:manage-reviews')->group(function () {
+        Route::get('admin/reviews', [\App\Http\Controllers\ProductReviewModerationController::class, 'index'])->name('admin.reviews.index');
+        Route::patch('admin/reviews/{review}/moderate', [\App\Http\Controllers\ProductReviewModerationController::class, 'moderate'])->whereNumber('review')->name('admin.reviews.moderate');
+        Route::post('admin/reviews/{review}/reply', [\App\Http\Controllers\ProductReviewModerationController::class, 'reply'])->whereNumber('review')->name('admin.reviews.reply');
+    });
+
     Route::middleware('can:view-analytics')->group(function () {
         Route::get('admin/analytics', [AnalyticsController::class, 'index'])->name('admin.analytics');
+        Route::get('admin/analytics/tab/{tab}', [AnalyticsController::class, 'tab'])
+            ->where('tab', 'overview|live|sales|products|customers|inventory|marketing')
+            ->name('admin.analytics.tab');
+        Route::get('admin/analytics/live-data', [AnalyticsController::class, 'liveData'])->name('admin.analytics.live');
+        Route::get('admin/analytics/export/{report}', [AnalyticsController::class, 'export'])
+            ->where('report', 'sales|products|inventory|returns|customers|marketing|funnel')
+            ->name('admin.analytics.export');
         Route::get('admin/checkout-history', [AnalyticsController::class, 'getCheckoutHistory'])->name('admin.checkoutHistory');
     });
 

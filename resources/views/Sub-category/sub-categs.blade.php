@@ -10,32 +10,29 @@
         }
     </style>
 @endpush
-@section('title', 'Sub Categories')
+@section('title', 'Sub-Categories | Vanthara')
+@section('page_title', 'Sub-Categories')
+@section('topbar_kicker', 'Catalogue')
 @section('content')
 
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Sub Categories</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Sub-Categories</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                <div class="create-btn py-2">
-                    <button class="btn btn-light" id="create_subCateg">Create Sub Category</button>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Catalogue · Taxonomy"
+                    title="Sub-Categories"
+                    subtitle="Map garment silhouettes and styles beneath parent categories."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Sub-Categories'],
+                    ]">
+                    <x-slot:actions>
+                        <button type="button" class="btn btn-primary" id="create_subCateg">
+                            <i class="bx bx-plus me-1" aria-hidden="true"></i> Create Sub-Category
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
 
                 <div class="row">
                     <div class="col-12">

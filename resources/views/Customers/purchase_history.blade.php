@@ -1,48 +1,31 @@
 @extends('layouts.app')
 @push('styles')
-    {{-- image view lib --}}
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.11.3/viewer.min.css" />
-
-    {{-- to adjust image viwer bg color --}}
     <style>
-        .viewer-backdrop {
-            background-color: rgba(0, 0, 0, 0.7) !important;
-        }
-
-        .info-value {
-            color: #2d3748;
-            font-size: 15px;
-            font-weight: 600;
-        }
-
-        .info-label {
-            color: #718096;
-            font-size: 14px;
-            font-weight: 500;
-        }
+        .viewer-backdrop { background-color: rgba(24, 15, 24, 0.72) !important; }
     </style>
 @endpush
-@section('title', 'Order Management')
+@section('title', 'Customer Purchase History | Vanthara')
+@section('page_title', 'Purchase History')
+@section('topbar_kicker', 'Commerce · Customers')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Purchase History Of {{ $fullname }}</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Purchase History</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Commerce · Customers"
+                    :title="'Purchase History · ' . $fullname"
+                    subtitle="Completed and active orders placed by this customer."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Customers', 'url' => route('customers.index')],
+                        ['label' => 'Purchase History'],
+                    ]">
+                    <x-slot:actions>
+                        <a href="{{ route('customers.index') }}" class="btn btn-light btn-sm">All customers</a>
+                    </x-slot:actions>
+                </x-admin.page-header>
                 <!-- end page title -->
                 <div class="row">
                     <div class="col-12">

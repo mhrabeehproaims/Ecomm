@@ -1,54 +1,45 @@
 @extends('layouts.app')
-@section('title', 'Deliveries')
+@section('title', "Today's Deliveries | Vanthara")
+@section('page_title', "Today's Deliveries")
+@section('topbar_kicker', 'Commerce · Orders')
 @section('content')
 
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Today's Deliveries</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Today's Deliveries</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                {{-- <div class="create-btn py-2">
-                    <button class="btn btn-light" id="create_size">Create Size</button>
-                </div> --}}
+                <x-admin.page-header
+                    eyebrow="Commerce · Dispatch"
+                    title="Today's Deliveries"
+                    subtitle="Track scheduled customer deliveries and log delivery follow-up outcomes."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Orders', 'url' => route('orders.index')],
+                        ['label' => 'Today\'s Deliveries'],
+                    ]">
+                    <x-slot:actions>
+                        <a href="{{ route('orders.index') }}" class="btn btn-light btn-sm">All orders</a>
+                    </x-slot:actions>
+                </x-admin.page-header>
 
                 <div class="row flex justify-content-center">
                     <div class="col-12">
                         <div class="card">
                             <div class="card-body">
-                                <div class="container-fluid">
-                                    <div class="row py-1">
-                                        <form action="{{ route('orders.today_deliveries') }}" method="get" class="row">
-                                            {{-- @csrf is NOT needed for GET requests --}}
-                                            <div class="col-lg-3 col-md-6">
-                                                <input type="text" class="form-control" name="user_name_phone"
-                                                    placeholder="Search by name or phone"
-                                                    value="{{ request('user_name_phone') }}" required>
-                                            </div>
-                                            <div class="col-2 col-md-3 col-sm-6">
-                                                <input type="submit" class="btn btn-light" value="Search">
-
-                                                <a href="{{ route('orders.today_deliveries') }}"
-                                                    class="btn btn-light">Clear</a>
-                                            </div>
-                                        </form>
-                                    </div>
+                                <div class="mb-3">
+                                    <form action="{{ route('orders.today_deliveries') }}" method="get" class="row g-2 align-items-center">
+                                        <div class="col-sm-6 col-md-4 col-lg-3">
+                                            <input type="text" class="form-control" name="user_name_phone"
+                                                placeholder="Search by name or phone..."
+                                                value="{{ request('user_name_phone') }}" required>
+                                        </div>
+                                        <div class="col-sm-auto d-flex gap-2">
+                                            <button type="submit" class="btn btn-primary">Search</button>
+                                            <a href="{{ route('orders.today_deliveries') }}" class="btn btn-light">Clear</a>
+                                        </div>
+                                    </form>
                                 </div>
-                                <table id="" class="table table-bordered dt-responsive  nowrap w-100">
+                                <div class="table-responsive"><table id="" class="table table-bordered align-middle w-100">
                                     <thead>
                                         <tr class="text-center">
                                             <th class="text-center">#</th>
@@ -103,12 +94,17 @@
                                                 </td>
                                             </tr>
                                         @empty
-                                            <tr class="text-center align-middle">
-                                                <td colspan='8'>No deliveries scheduled for today.</td>
+                                            <tr>
+                                                <td colspan="8" class="p-0">
+                                                    <x-admin.empty-state
+                                                        icon="bx bx-car"
+                                                        title="No deliveries scheduled for today"
+                                                        description="Orders scheduled for delivery today will appear here." />
+                                                </td>
                                             </tr>
                                         @endforelse
                                     </tbody>
-                                </table>
+                                </table></div>
                                 {{ $today_deliveries->links() }}
                             </div>
                         </div>

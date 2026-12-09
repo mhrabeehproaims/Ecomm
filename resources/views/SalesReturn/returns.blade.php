@@ -22,28 +22,30 @@
         }
     </style>
 @endpush
-@section('title', 'Sales Return Management')
+@section('title', 'Sales Returns & Exchanges | Vanthara')
+@section('page_title', 'Returns & Exchanges')
+@section('topbar_kicker', 'Commerce')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Sales Return Management</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Sales Return</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
+                <x-admin.page-header
+                    eyebrow="Commerce · Post-Purchase"
+                    title="Returns & Exchanges"
+                    subtitle="Manage return requests, physical receipt, quality inspection, sellable restocking, and variant exchanges."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Returns & Exchanges'],
+                    ]">
+                    <x-slot:actions>
+                        @can('manage-policies')
+                            <a href="{{ route('policies.index') }}" class="btn btn-light">
+                                <i class="bx bx-file me-1" aria-hidden="true"></i> Return policies
+                            </a>
+                        @endcan
+                    </x-slot:actions>
+                </x-admin.page-header>
                 <div class="row">
                     <div class="col-12">
                         <div class="card">
@@ -64,41 +66,38 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($returns as $return)
+                                        @forelse ($returns as $return)
                                             <tr>
-                                                <td class="text-center">
+                                                <td class="text-center text-muted">
                                                     {{ $loop->index + $returns->firstItem() }}
                                                 </td>
                                                 <td class="text-start">{{ $return->created_at?->format('d-m-Y') }}</td>
                                                 <td class="text-start">
                                                     @if ($return->order)
-                                                        <span class="badge bg-light text-dark fw-bold">
-                                                            #VAN{{ str_pad($return->order->order_id, 7, '0', STR_PAD_LEFT) }}
-                                                        </span>
+                                                        <x-admin.status-badge :label="'#VAN' . str_pad($return->order->order_id, 7, '0', STR_PAD_LEFT)" tone="neutral" />
                                                     @else
-                                                        <span class="badge bg-secondary text-white">None</span>
+                                                        <x-admin.status-badge label="None" tone="neutral" />
                                                     @endif
                                                 </td>
-                                                <td class="text-start">
+                                                <td class="text-start fw-medium">
                                                     {{ trim(($return->customer?->first_name ?? '') . ' ' . ($return->customer?->last_name ?? '')) }}
                                                 </td>
                                                 <td class="text-start">{{ $return->customer->phone ?? '' }}</td>
                                                 <td class="text-start">
-                                                    {{ ucwords($return->return_type ?? '') }}
-                                                    @if($return->is_variant_exchange)<span class="badge bg-info-subtle text-info ms-1">Variant Exchange</span>@endif
+                                                    <span class="fw-medium">{{ ucwords($return->return_type ?? '') }}</span>
+                                                    @if($return->is_variant_exchange)<x-admin.status-badge label="Variant Exchange" tone="burgundy" class="ms-1" />@endif
                                                     <br>
                                                     <small class="text-muted">Inspection: {{ \Illuminate\Support\Str::headline($return->inspection_status ?? 'pending_inspection') }}</small>
                                                     @if($return->exchange_status)
                                                         <br><small class="text-muted">Exchange: {{ \Illuminate\Support\Str::headline($return->exchange_status) }}</small>
                                                     @endif
                                                 </td>
-                                                {{-- <td class="text-start">{{ $return->items_count ?? '' }}</td> --}}
                                                 <td class="text-start">
                                                     <button class="btn btn-light btn-sm statusBtn"
                                                         data-curstatus="{{ $return->status ?? '' }}"
                                                         data-id="{{ $return->return_id ?? '' }}"
                                                         data-return_type="{{ $return->return_type ?? '' }}"
-                                                        href="#"><strong>{{ \Illuminate\Support\Str::headline($return->status ?? '') }}</strong></button>
+                                                        type="button"><strong>{{ \Illuminate\Support\Str::headline($return->status ?? '') }}</strong></button>
                                                 </td>
                                                 <td class="text-start">
                                                     <a href="{{ route('sales-return.show', encrypt($return->return_id)) }}"
@@ -107,7 +106,16 @@
                                                     </a>
                                                 </td>
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr>
+                                                <td colspan="8" class="p-0">
+                                                    <x-admin.empty-state
+                                                        icon="bx bx-revision"
+                                                        title="No return or exchange requests"
+                                                        description="Customer return and size/colour exchange requests will appear here once submitted." />
+                                                </td>
+                                            </tr>
+                                        @endforelse
                                     </tbody>
                                 </table>
                                 {{ $returns->links() }}

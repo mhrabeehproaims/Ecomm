@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Cart;
+use App\Services\Analytics\StorefrontEventTracker;
 use App\Services\Catalogue\CartService;
 use App\Services\Catalogue\ProductPricingService;
 use App\Services\Storefront\Money;
@@ -40,6 +41,7 @@ class CartController extends Controller
         [$id,$variant,$cart] = $this->identity($request);
         $data = $request->validate(['quantity'=>'required|integer|min:1|max:99']);
         $line = app(CartService::class)->mutate($request->user()->customer_id,$id,$variant,'add',$data['quantity']);
+        app(StorefrontEventTracker::class)->recordServerEvent('add_to_cart', $request->user()->customer_id, $request->header('X-Vanthara-Session'), $id, $variant, null, (int) $data['quantity']);
         return response()->json(['status'=>'success','data'=>$line],201);
     }
 
@@ -55,6 +57,7 @@ class CartController extends Controller
     {
         [$id,$variant,$cart] = $this->identity($request);
         app(CartService::class)->mutate($request->user()->customer_id,$id,$variant,'remove',0,$cart);
+        app(StorefrontEventTracker::class)->recordServerEvent('remove_from_cart', $request->user()->customer_id, $request->header('X-Vanthara-Session'), $id, $variant);
         return response()->json(['status'=>'success','message'=>'Product removed from cart successfully']);
     }
 }

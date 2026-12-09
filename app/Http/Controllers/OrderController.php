@@ -102,7 +102,7 @@ class OrderController extends Controller
                     return '<button class="btn btn-sm statusBtn fw-bold '.$colorClass.'"
                     data-curstatus="'.e($row->status).'"
                     data-id="'.e($row->order_id).'" '
-                        .($row->status == 'delivered' ? 'disabled' : '').'>'
+                        .(in_array($row->status, ['delivered', 'rejected'], true) ? 'disabled' : '').'>'
                         .ucfirst($status)
                         .'</button>';
                 })
@@ -161,9 +161,10 @@ class OrderController extends Controller
     {
         $request->validate([
             'status' => 'required|in:ordered,rejected,confirmed,processing,despatched,ontransist,delivered',
-            'unique_tracking_id' => 'nullable|required_if:status,despatched|string|max:255',
-            'approx_delivery_date' => 'nullable|required_if:status,despatched|date',
-            'selectAgent' => 'nullable|required_if:status,despatched|exists:delivery_partners,partner_id',
+            // Courier partner & tracking ID temporarily optional; restore required_if:status,despatched when needed.
+            'unique_tracking_id' => 'nullable|string|max:255',
+            'approx_delivery_date' => 'nullable|date',
+            'selectAgent' => 'nullable|exists:delivery_partners,partner_id',
             'approx_delivery_charge' => 'nullable|numeric',
         ]);
 
@@ -178,19 +179,49 @@ class OrderController extends Controller
             if (\Illuminate\Support\Facades\Schema::hasTable('storefront_checkouts')
                 && ($secure = \Illuminate\Support\Facades\DB::table('storefront_checkouts')->where('order_id', $id)->lockForUpdate()->first())) {
                 $record = \Illuminate\Support\Facades\DB::table('orders')->where('order_id', $id)->lockForUpdate()->first();
-                $quotedShipping = json_decode($secure->breakdown, true)['shipping_minor'];
-                if ($request->filled('approx_delivery_charge') && \App\Services\Storefront\Money::minor($request->input('approx_delivery_charge')) !== $quotedShipping) {
-                    throw \Illuminate\Validation\ValidationException::withMessages(['approx_delivery_charge' => 'The accepted checkout delivery charge cannot be changed during fulfillment.']);
+                $breakdown = json_decode($secure->breakdown, true);
+                $quotedShipping = $breakdown['shipping_minor'];
+                $isManualDeliveryOrder = (($breakdown['delivery_policy'] ?? null) === \App\Services\Storefront\CheckoutAccess::DELIVERY_MANUAL)
+                    || ($record->delivery_method === \App\Services\Storefront\CheckoutAccess::DELIVERY_MANUAL);
+
+                if ($isManualDeliveryOrder) {
+                    if ($request->filled('approx_delivery_charge')) {
+                        $manualChargeMinor = \App\Services\Storefront\Money::minor($request->input('approx_delivery_charge'));
+                        abort_if($manualChargeMinor < 0, 422, 'Delivery charge cannot be negative.');
+                        $request->merge(['approx_delivery_charge' => \App\Services\Storefront\Money::decimal($manualChargeMinor)]);
+                    } else {
+                        $request->merge(['approx_delivery_charge' => \App\Services\Storefront\Money::decimal((int) round(((float) ($record->delivery_charge ?? 0)) * 100))]);
+                    }
+                } else {
+                    if ($request->filled('approx_delivery_charge') && \App\Services\Storefront\Money::minor($request->input('approx_delivery_charge')) !== $quotedShipping) {
+                        throw \Illuminate\Validation\ValidationException::withMessages(['approx_delivery_charge' => 'The accepted checkout delivery charge cannot be changed during fulfillment.']);
+                    }
+                    $request->merge(['approx_delivery_charge' => \App\Services\Storefront\Money::decimal($quotedShipping)]);
                 }
-                $request->merge(['approx_delivery_charge' => \App\Services\Storefront\Money::decimal($quotedShipping)]);
                 if ($status === 'rejected' && $secure->state === 'reserved') {
                     app(\App\Services\Storefront\CheckoutService::class)->release($record->customer_id, (int) $id);
+
+                    return response()->json(['status' => 'success', 'status2' => $status]);
+                }
+                if ($status === 'rejected' && $secure->state === 'released' && $record->status === 'rejected') {
+                    return response()->json(['status' => 'success', 'status2' => $status]);
+                }
+                if ($status === 'rejected' && $secure->state === 'committed'
+                    && $record->payment_method === 'cod'
+                    && $record->payment_status === 'unpaid'
+                    && $record->reference_order_id === null) {
+                    app(\App\Services\Storefront\CheckoutService::class)->cancelCommittedCod(
+                        (int) $record->customer_id,
+                        (int) $id,
+                        auth('web')->id()
+                    );
 
                     return response()->json(['status' => 'success', 'status2' => $status]);
                 }
                 if ($status === 'rejected' && in_array($secure->state, ['committed', 'payment_review'])) {
                     abort(409, 'A committed order requires the reviewed cancellation/refund workflow; changing status cannot settle money or restock items.');
                 }
+                abort_if($secure->state === 'released' && $status === 'ordered', 409, 'A cancelled/rejected order cannot be reopened.');
                 if (in_array($status, ['confirmed', 'processing', 'despatched', 'ontransist', 'delivered'])) {
                     abort_unless($secure->state === 'committed' && ($record->payment_method !== 'online' || $record->payment_status === 'paid'), 409, 'Verified capture and a committed reservation are required before fulfillment.');
                 }
@@ -205,6 +236,15 @@ class OrderController extends Controller
                 }
             }
             $order->update(['status' => $status]);
+            if ($status === 'delivered' && $order->payment_status !== 'paid') {
+                \Illuminate\Support\Facades\DB::table('orders')
+                    ->where('order_id', $order->order_id)
+                    ->update([
+                        'payment_status' => 'paid',
+                        'paid_at' => $order->paid_at ?? now(),
+                        'updated_at' => now(),
+                    ]);
+            }
 
             if ($status == 'despatched') {
                 $deliverAgent = [

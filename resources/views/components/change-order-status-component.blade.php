@@ -31,10 +31,11 @@
                         </select>
                     </div>
                     <div class="courier-partner-section" style="display:none">
+                        {{-- Temporarily hidden; re-enable when courier partner & tracking ID are required for customers.
                         <div class="mb-3">
-                            <label for="statusSelect" class="form-label">Select Courier
+                            <label for="selectAgent" class="form-label">Select Courier
                                 Partner</label>
-                            <select name="selectAgent" id="selectAgent" class="form-select" required>
+                            <select name="selectAgent" id="selectAgent" class="form-select">
 
                                 @forelse ($deliveryAgents as $agent)
                                     <option value="{{ $agent->partner_id }}">
@@ -46,20 +47,20 @@
                             </select>
                         </div>
                         <div class="mb-3">
-                            <label for="statusSelect" class="form-label">Unique Tracking
+                            <label for="unique_tracking_id" class="form-label">Unique Tracking
                                 ID</label>
-                            <input type="text" class="form-control" id="unique_tracking_id" name="unique_tracking_id"
-                                required>
+                            <input type="text" class="form-control" id="unique_tracking_id" name="unique_tracking_id">
                         </div>
+                        --}}
                         <div class="mb-3">
-                            <label for="statusSelect" class="form-label">Approx. Delivery
-                                Date</label>
+                            <label for="approx_delivery_date" class="form-label">Approx. Delivery
+                                Date (optional)</label>
                             <input type="date" class="form-control" id="approx_delivery_date"
-                                name="approx_delivery_date" required>
+                                name="approx_delivery_date">
                         </div>
                         <div class="mb-3">
-                            <label for="statusSelect" class="form-label">Delivery
-                                Charge</label>
+                            <label for="approx_delivery_charge" class="form-label">Delivery
+                                Charge (optional)</label>
                             <input type="number" class="form-control" id="approx_delivery_charge"
                                 name="approx_delivery_charge">
                         </div>

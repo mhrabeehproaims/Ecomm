@@ -3,28 +3,23 @@
     <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
 @endpush
 
-@section('title', 'Wishlist Management')
+@section('title', 'Wishlisted Items | Vanthara')
+@section('page_title', 'Wishlisted Items')
+@section('topbar_kicker', 'Commerce · Customers')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Customer Wishlisted Products</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Order Management</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
+                <x-admin.page-header
+                    eyebrow="Commerce · Customers"
+                    title="Customer Wishlisted Items"
+                    subtitle="Monitor saved pieces and customer wishlist demand."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Customers', 'url' => route('customers.index')],
+                        ['label' => 'Wishlisted Items'],
+                    ]" />
                 <div class="row">
                     <div class="col-12">
                         <div class="card p-3">

@@ -1,30 +1,27 @@
 @extends('layouts.app')
-@section('title', 'Coupons')
+@section('title', 'Coupons | Vanthara')
+@section('page_title', 'Coupons')
+@section('topbar_kicker', 'Marketing')
 @section('content')
 
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Coupon Management</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Coupons</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                <div class="create-btn py-2">
-                    <button class="btn btn-light" id="create_coupon">Create Coupon</button>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Marketing · Promotions"
+                    title="Coupon Management"
+                    subtitle="Configure promotional discount codes, validity windows, and usage caps."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Coupons'],
+                    ]">
+                    <x-slot:actions>
+                        <button type="button" class="btn btn-primary" id="create_coupon">
+                            <i class="bx bx-plus me-1" aria-hidden="true"></i> Create Coupon
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
 
                 <div class="row flex justify-content-center">
                     <div class="col-12">

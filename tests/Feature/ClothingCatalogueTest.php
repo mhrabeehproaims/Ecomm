@@ -233,7 +233,9 @@ class ClothingCatalogueTest extends TestCase
         $this->assertDatabaseHas('products', ['product_id' => $p->product_id, 'size_chart_id' => $record->id]);
         $new = $this->data;
         $new['style_code'] = 'INACTIVE-CHART';
-        foreach ($new['variants'] as $i => &$variant) { $variant['sku'] = 'INACTIVE-CHART-'.$i; }
+        foreach ($new['variants'] as $i => &$variant) {
+            $variant['sku'] = 'INACTIVE-CHART-'.$i;
+        }
         unset($variant);
         $this->postJson('/products/store', $new)->assertUnprocessable()->assertJsonValidationErrors('size_chart_id');
         $record->update(['status' => true]);
@@ -309,13 +311,13 @@ class ClothingCatalogueTest extends TestCase
             'care_instructions' => 'Distinct care', 'country_of_origin' => 'India', 'manufacturer_information' => 'Distinct maker',
             'clothing_specs' => ['waist' => '31 cm', 'rise' => '24 cm', 'inseam' => '76 cm', 'length' => '95 cm'],
             'package_dimensions' => ['length' => 11, 'width' => 22, 'height' => 33, 'unit' => 'inches'],
-            'wholesale_price' => 75, 'special_price' => 90, 'discount_type' => 'percentage', 'product_discount' => 12, 'hsn_code' => '620520', 'package_weight' => 0.75,
-            'slug' => 'fixture-shirt', 'meta_title' => 'Distinct title', 'meta_description' => 'Distinct meta', 'canonical_url' => 'https://example.test/fixture']);
+            'wholesale_price' => 75, 'special_price' => 90, 'discount_type' => 'percentage', 'product_discount' => 12, 'hsn_code' => '620520', 'package_weight' => 0.75]);
         $this->data['variants'][0] = array_replace($this->data['variants'][0], ['barcode' => 'BARCODE-1', 'mrp' => 140, 'retail' => 99, 'wholesale' => 70, 'special_price' => 88]);
         $p = $this->createProduct();
-        foreach (['description' => 'Distinct description', 'material_composition' => 'Distinct cotton', 'care_instructions' => 'Distinct care', 'manufacturer_information' => 'Distinct maker', 'slug' => 'fixture-shirt', 'meta_title' => 'Distinct title', 'canonical_url' => 'https://example.test/fixture'] as $field => $expected) {
+        foreach (['description' => 'Distinct description', 'material_composition' => 'Distinct cotton', 'care_instructions' => 'Distinct care', 'manufacturer_information' => 'Distinct maker'] as $field => $expected) {
             $this->assertSame($expected, $p->{$field}, $field);
         }
+        $this->assertSame('fashion-test-shirt-'.$p->product_id, $p->slug);
         $this->assertSame('Soft test garment', $p->health_benefit);
         $this->assertSame($sub, $p->sub_category_id);
         $this->assertSame($chart->id, $p->size_chart_id);
@@ -324,7 +326,7 @@ class ClothingCatalogueTest extends TestCase
             'unit_id' => $unit, 'weight_id' => $weight, 'package_type_id' => $package, 'tax_schedule_id' => $this->data['tax_schedule'],
             'mrp' => 150, 'retail' => 100, 'wholesale' => 75, 'special_price' => 90, 'primary_price' => 'retail',
             'discount_type' => 'percentage', 'discount' => 12, 'hsn_code' => '620520', 'package_weight' => 0.75,
-            'country_of_origin' => 'India', 'product_highlights' => 'Soft test garment', 'meta_description' => 'Distinct meta']);
+            'country_of_origin' => 'India', 'product_highlights' => 'Soft test garment']);
         foreach (ClothingMaster::PRODUCT_FIELDS as $field => $kind) {
             $this->assertDatabaseHas('products', ['product_id' => $p->product_id, $field => $this->data[$field]]);
         }
@@ -332,11 +334,31 @@ class ClothingCatalogueTest extends TestCase
         $this->assertSame('31 cm', $p->clothing_specs['waist']);
         $this->assertEquals(99, $p->variants->first()->retail);
         $this->assertDatabaseHas('product_variants', ['variant_id' => $p->variants->first()->variant_id, 'barcode' => 'BARCODE-1', 'mrp' => 140, 'retail' => 99, 'wholesale' => 70, 'special_price' => 88, 'minimum_stock' => 1, 'stock' => 3]);
-        $this->get(route('products.edit', $p))->assertOk()->assertSee('Distinct description')->assertSee('Distinct maker')->assertSee('fixture-shirt');
+        $this->get(route('products.create'))->assertOk()
+            ->assertDontSee('8. SEO Information')
+            ->assertDontSee('id="section-seo"', false)
+            ->assertDontSee('Stable URL slug')
+            ->assertDontSee('Meta title')
+            ->assertDontSee('Canonical product URL')
+            ->assertDontSee('Meta description');
+        $this->get(route('products.edit', $p))->assertOk()
+            ->assertSee('Distinct description')
+            ->assertSee('Distinct maker')
+            ->assertDontSee('8. SEO Information')
+            ->assertDontSee('id="section-seo"', false)
+            ->assertDontSee('name="meta_title"', false);
+
+        // Existing legacy DB SEO metadata columns remain untouched when saving edits without SEO inputs
+        DB::table('products')->where('product_id', $p->product_id)->update([
+            'meta_title' => 'Preserved legacy SEO title',
+            'meta_description' => 'Preserved legacy SEO description',
+            'canonical_url' => 'https://example.test/legacy-preserved',
+        ]);
+
         $ids = $p->variants->pluck('variant_id')->all();
         $updated = array_replace($this->updateData($p), ['product_desc' => 'Updated description', 'product_highlights' => 'Updated highlights', 'material_composition' => 'Updated material', 'care_instructions' => 'Updated care',
             'country_of_origin' => 'Updated origin', 'manufacturer_information' => 'Updated maker', 'wholesale_price' => 74, 'special_price' => 89, 'product_discount' => 11,
-            'hsn_code' => '620530', 'package_weight' => 0.85, 'slug' => 'updated-fixture-shirt', 'meta_title' => 'Updated title', 'meta_description' => 'Updated meta', 'canonical_url' => 'https://example.test/updated',
+            'hsn_code' => '620530', 'package_weight' => 0.85,
             'clothing_specs' => ['waist' => '30 cm', 'rise' => '25 cm', 'inseam' => '75 cm', 'length' => '96 cm'], 'package_dimensions' => ['length' => 15, 'width' => 25, 'height' => 35, 'unit' => 'cm']]);
         $newCategory = DB::table('categories')->insertGetId(['categ_name' => 'Updated category', 'return_days' => 7, 'status' => 1], 'categ_id');
         $newSub = DB::table('sub_categories')->insertGetId(['cat_id' => $newCategory, 'subCat_name' => 'Updated shirts', 'status' => 1], 'subCat_id');
@@ -355,7 +377,8 @@ class ClothingCatalogueTest extends TestCase
         $this->put(route('products.update', $p), $updated)->assertRedirect();
         $this->assertDatabaseHas('products', ['product_id' => $p->product_id, 'description' => 'Updated description', 'health_benefit' => 'Updated highlights', 'material_composition' => 'Updated material',
             'care_instructions' => 'Updated care', 'country_of_origin' => 'Updated origin', 'manufacturer_information' => 'Updated maker', 'wholesale' => 74, 'special_price' => 89,
-            'discount' => 11, 'hsn_code' => '620530', 'package_weight' => 0.85, 'slug' => 'updated-fixture-shirt', 'meta_title' => 'Updated title', 'meta_description' => 'Updated meta', 'canonical_url' => 'https://example.test/updated']);
+            'discount' => 11, 'hsn_code' => '620530', 'package_weight' => 0.85, 'slug' => 'fashion-test-shirt-'.$p->product_id,
+            'meta_title' => 'Preserved legacy SEO title', 'meta_description' => 'Preserved legacy SEO description', 'canonical_url' => 'https://example.test/legacy-preserved']);
         $this->assertDatabaseHas('products', ['product_id' => $p->product_id, 'category_id' => $newCategory, 'sub_category_id' => $newSub, 'brand_id' => $newBrand, 'unit_id' => $newUnit, 'package_type_id' => $newPackage, 'weight_id' => $newWeight, 'tax_schedule_id' => $newTax, 'status' => 0]);
         foreach (ClothingMaster::PRODUCT_FIELDS as $field => $kind) {
             $this->assertDatabaseHas('products', ['product_id' => $p->product_id, $field => $updated[$field]]);
@@ -381,7 +404,7 @@ class ClothingCatalogueTest extends TestCase
         foreach (['product_desc' => 'description', 'product_highlights' => 'product_highlights', 'material_composition' => 'material_composition', 'country_of_origin' => 'country_of_origin',
             'manufacturer_information' => 'manufacturer_information', 'subcategory' => 'sub_category_id', 'product_unit' => 'unit_id', 'package_type' => 'package_type_id',
             'product_weight' => 'weight_id', 'size_chart_id' => 'size_chart_id', 'wholesale_price' => 'wholesale', 'special_price' => 'special_price', 'discount_type' => 'discount_type', 'product_discount' => 'discount', 'tax_schedule' => 'tax_schedule_id',
-            'hsn_code' => 'hsn_code', 'package_weight' => 'package_weight', 'meta_title' => 'meta_title', 'meta_description' => 'meta_description', 'canonical_url' => 'canonical_url'] as $input => $column) {
+            'hsn_code' => 'hsn_code', 'package_weight' => 'package_weight'] as $input => $column) {
             $payload = array_replace($minimal, [$input => '']);
             $this->put(route('products.update', $p), $payload)->assertRedirect();
             $this->assertNull($p->refresh()->{$column}, $input);
@@ -738,7 +761,9 @@ class ClothingCatalogueTest extends TestCase
             ['product_id' => $p->product_id, 'order_item_id' => $items[0]->order_item_id, 'quantity' => 2],
             ['product_id' => $p->product_id, 'order_item_id' => $items[1]->order_item_id, 'quantity' => 1],
         ], 'return_type' => 'replacement', 'return_reason' => 'Damaged garment', 'product_condition' => 'damaged', 'request_key' => (string) Str::uuid()]);
-        foreach (['accepted', 'picked_up', 'collected'] as $status) { $returns->transition($id, $status); }
+        foreach (['accepted', 'picked_up', 'collected'] as $status) {
+            $returns->transition($id, $status);
+        }
         $before = DB::table('stock_management')->count();
         DB::unprepared('CREATE TRIGGER reject_replacement_test BEFORE INSERT ON stock_management WHEN NEW.variant_id = '.(int) $second->variant_id." BEGIN SELECT RAISE(ABORT, 'test failure'); END");
         try {

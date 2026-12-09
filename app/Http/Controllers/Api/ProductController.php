@@ -68,6 +68,7 @@ class ProductController extends Controller
             $q->where('user_id', $userId);
         }])->get();
         \App\Models\OfferZone::preloadForProducts($products);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($products);
 
         if (isset($filters['min']) || isset($filters['max'])) {
             $products = $products->filter(function ($p) use ($filters) {
@@ -106,21 +107,15 @@ class ProductController extends Controller
         }
         abort_unless(is_int($id) || (is_string($id) && ctype_digit($id)), 404);
 
-        $product = Product::forCatalog()->with([
-            'comments.replies.customer' => function ($query) {
-                $query->select('customer_id', 'first_name', 'last_name', 'profile_pic');
-            },
-            'comments.customer' => function ($query) {
-                $query->select('customer_id', 'first_name', 'last_name', 'profile_pic');
-            },
-        ])->where('product_id', $id)->get();
+        $product = Product::forCatalog()->where('product_id', $id)->get();
 
         if ($product->isEmpty()) {
             return response()->json(['message' => 'Product not found'], 404);
         }
         \App\Models\OfferZone::preloadForProducts($product);
+        $reviewService = app(\App\Services\Reviews\ProductReviewService::class);
+        $product->each(fn ($item) => $item->setAttribute('_public_reviews', $reviewService->publicProductReviews((int) $item->product_id)));
 
-        // return response()->json($product);
         return response()->json(ProductWithCommentResource::collection($product));
     }
 }

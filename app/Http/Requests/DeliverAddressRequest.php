@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class DeliverAddressRequest extends FormRequest
 {
@@ -30,6 +31,10 @@ class DeliverAddressRequest extends FormRequest
             'state' => 'required|string|max:100',
             'country' => 'nullable|string|max:100',
             'postal_code' => 'required|string|max:20',
+            'latitude' => ['nullable', 'numeric', 'between:-90,90', 'required_with:longitude'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180', 'required_with:latitude'],
+            'location_source' => ['nullable', 'string', Rule::in(['manual', 'map_picker', 'geolocation', 'geocoded'])],
+            'confirm_location' => 'nullable|boolean',
             'is_default' => 'nullable|boolean',
         ];
     }

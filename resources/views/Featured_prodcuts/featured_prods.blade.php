@@ -10,32 +10,30 @@
         }
     </style>
 @endpush
-@section('title', 'Featured Products')
+@section('title', 'Featured Products | Vanthara')
+@section('page_title', 'Featured Products')
+@section('topbar_kicker', 'Catalogue')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">featured Products</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Sub-Categories</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                <div class="create-btn py-2 d-flex justify-content-between">
-                    <button class="btn btn-light" id="create_subCateg">Add Featured Products</button>
-                    <button class="btn btn-danger" id="remove_items">Remove</button>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Catalogue · Curation"
+                    title="Featured Products"
+                    subtitle="Curate highlighted pieces showcased across storefront collections."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Products', 'url' => route('products.index')],
+                        ['label' => 'Featured Products'],
+                    ]">
+                    <x-slot:actions>
+                        <button type="button" class="btn btn-outline-danger" id="remove_items">Remove selected</button>
+                        <button type="button" class="btn btn-primary" id="create_subCateg">
+                            <i class="bx bx-plus me-1" aria-hidden="true"></i> Add Featured Products
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
                 <div class="row">
                     <div class="col-12">
                         <div class="card">

@@ -31,6 +31,7 @@ class FeaturedApiController extends Controller
             return $product;
         })->values();
         \App\Models\OfferZone::preloadForProducts($products);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($products);
 
         return response()->json([
             'status' => 'success',

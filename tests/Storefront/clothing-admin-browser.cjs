@@ -30,9 +30,11 @@ const path = require('node:path');
         for (const [id, label] of Object.entries({ target_group_id: 'Women', fabric_id: 'Cotton', pattern_id: 'Solid', fit_type_id: 'Regular', sleeve_type_id: 'Full sleeve', neck_type_id: 'Collar', occasion_id: 'Casual', size_group_id: 'Alphabetic', size_chart_id: 'Browser Initial Chart', product_unit: 'Browser Pieces', package_type: 'Browser Box', product_weight: 'Browser Kilograms' })) {
             await page.locator(`#${id}`).selectOption({ label }, { force: true });
         }
-        for (const [id, value] of Object.entries({ material_composition: 'Browser material', 'spec-waist': '31 cm', 'spec-rise': '24 cm', 'spec-inseam': '76 cm', 'spec-length': '95 cm', product_desc: 'Browser description', product_highlights: 'Browser highlights', care_instructions: 'Browser care', country_of_origin: 'India', manufacturer_information: 'Browser maker', hsn_code: '620520', package_weight: '0.75', 'dimension-length': '11', 'dimension-width': '22', 'dimension-height': '33', slug: 'browser-shirt', meta_title: 'Browser title', meta_description: 'Browser meta', canonical_url: 'https://example.test/browser-shirt' })) {
+        for (const [id, value] of Object.entries({ material_composition: 'Browser material', 'spec-waist': '31 cm', 'spec-rise': '24 cm', 'spec-inseam': '76 cm', 'spec-length': '95 cm', product_desc: 'Browser description', product_highlights: 'Browser highlights', care_instructions: 'Browser care', country_of_origin: 'India', manufacturer_information: 'Browser maker', hsn_code: '620520', package_weight: '0.75', 'dimension-length': '11', 'dimension-width': '22', 'dimension-height': '33' })) {
             await page.locator(`#${id}`).fill(value);
         }
+        assert.equal(await page.locator('#section-seo').count(), 0);
+        assert.equal(await page.locator('#meta_title').count(), 0);
         await page.locator('#dimension-unit').selectOption('inches');
         await page.locator('summary').filter({ hasText: 'Wholesale' }).click();
         await page.locator('#wholesale_price').fill('75');
@@ -71,9 +73,10 @@ const path = require('node:path');
         assert.equal(await page.locator('input[name="variants[0][sku]"]').inputValue(), 'BROWSER-MANUAL');
         assert.equal(await page.locator('input[name="variants[0][barcode]"]').inputValue(), 'BROWSER-BARCODE');
         assert.equal(Number(await page.locator('input[name="variants[0][retail]"]').inputValue()), 95);
-        for (const [id, value] of Object.entries({ material_composition: 'Browser material', 'spec-waist': '31 cm', 'spec-rise': '24 cm', 'spec-inseam': '76 cm', 'spec-length': '95 cm', product_desc: 'Browser description', product_highlights: 'Browser highlights', care_instructions: 'Browser care', country_of_origin: 'India', manufacturer_information: 'Browser maker', hsn_code: '620520', slug: 'browser-shirt', meta_title: 'Browser title', meta_description: 'Browser meta', canonical_url: 'https://example.test/browser-shirt' })) {
+        for (const [id, value] of Object.entries({ material_composition: 'Browser material', 'spec-waist': '31 cm', 'spec-rise': '24 cm', 'spec-inseam': '76 cm', 'spec-length': '95 cm', product_desc: 'Browser description', product_highlights: 'Browser highlights', care_instructions: 'Browser care', country_of_origin: 'India', manufacturer_information: 'Browser maker', hsn_code: '620520' })) {
             assert.equal(await page.locator(`#${id}`).inputValue(), value, id);
         }
+        assert.equal(await page.locator('#section-seo').count(), 0);
         for (const [id, label] of Object.entries({ subcategory: 'Browser Shirts', target_group_id: 'Women', fabric_id: 'Cotton', pattern_id: 'Solid', fit_type_id: 'Regular', sleeve_type_id: 'Full sleeve', neck_type_id: 'Collar', occasion_id: 'Casual', size_group_id: 'Alphabetic', size_chart_id: 'Browser Initial Chart', product_unit: 'Browser Pieces', package_type: 'Browser Box', product_weight: 'Browser Kilograms' })) {
             assert.equal(await page.locator(`#${id} option:checked`).textContent(), label, id);
         }
@@ -101,6 +104,7 @@ const path = require('node:path');
         await deduct.locator('[name=reason]').fill('Browser stock deduction');
         await Promise.all([page.waitForURL('**/products-edit-*'), deduct.locator('button').click()]);
         await page.waitForFunction(() => document.querySelector('#variant-total')?.textContent.trim() === '13');
+        await page.waitForFunction(() => document.querySelectorAll('#variant-rows tr').length === 4);
         await page.locator('#variant-colours').selectOption([{ label: 'Navy' }], { force: true });
         await page.locator('#variant-sizes').selectOption([{ label: 'S' }], { force: true });
         await page.locator('#generate-variants').click();

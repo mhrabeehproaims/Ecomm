@@ -1,31 +1,28 @@
 @extends('layouts.app')
 
-@section('title', 'Tax Management')
+@section('title', 'Tax & Configuration | Vanthara')
+@section('page_title', 'Tax Masters')
+@section('topbar_kicker', 'Settings')
 @section('content')
 
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Tax Management</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Tax Master</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                <div class="create-btn py-2">
-                    <button class="btn btn-light" id="create_tax">Create Tax</button>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Settings · Tax & GST"
+                    title="Tax Masters"
+                    subtitle="Configure GST schedules, CGST/SGST/IGST rates, and tax status."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Tax Masters'],
+                    ]">
+                    <x-slot:actions>
+                        <button type="button" class="btn btn-primary" id="create_tax">
+                            <i class="bx bx-plus me-1" aria-hidden="true"></i> Create Tax
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
 
                 <div class="row flex justify-content-center">
                     <div class="col-12">

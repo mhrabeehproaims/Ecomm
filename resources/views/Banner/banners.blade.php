@@ -11,31 +11,28 @@
     </style>
 @endpush
 
-@section('title', 'Vantara | Banner')
+@section('title', 'Storefront Banners | Vanthara')
+@section('page_title', 'Storefront Content')
+@section('topbar_kicker', 'Marketing')
 @section('content')
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Banner Management</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Banners</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                <div class="create-btn py-2">
-                    <button class="btn btn-secondary" id="create_banner">Create Banner</button>
-                </div>
+                <x-admin.page-header
+                    eyebrow="Marketing · Storefront Editorial"
+                    title="Banner Management"
+                    subtitle="Manage homepage hero slides, captions, CTA links, and active display dates."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Storefront Content'],
+                    ]">
+                    <x-slot:actions>
+                        <button type="button" class="btn btn-primary" id="create_banner">
+                            <i class="bx bx-plus me-1" aria-hidden="true"></i> Create Banner
+                        </button>
+                    </x-slot:actions>
+                </x-admin.page-header>
                 <div class="alert alert-info py-2" role="note">The storefront homepage hero uses the first three active banners by display order. Manage each slide’s image, title, subtitle, button and dates here.</div>
 
                 <div class="row">

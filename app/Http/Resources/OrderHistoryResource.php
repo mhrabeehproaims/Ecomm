@@ -34,6 +34,8 @@ class OrderHistoryResource extends JsonResource
             'total_amount' => $this->total_amount,
             'discount' => $this->discount,
             'total_tax_amount' => $this->total_tax_amount,
+            'delivery_charge' => $this->delivery_charge,
+            'delivery_method' => $this->delivery_method,
             'status' => $this->status,
             'payment_method' => $this->payment_method,
             'payment_status' => $this->payment_status,
@@ -42,6 +44,8 @@ class OrderHistoryResource extends JsonResource
             'items' => $this->items->map(function ($item) {
                 $returnItem = $item->returned;
                 $return = $returnItem?->salesReturn;
+                $reviewState = $item->getAttribute('_prefetched_review_state')
+                    ?? app(\App\Services\Reviews\ProductReviewService::class)->forCustomerOrderItem((int) $this->customer_id, (int) $item->order_item_id);
 
                 return [
                     'order_item_id' => $item->order_item_id,
@@ -60,6 +64,12 @@ class OrderHistoryResource extends JsonResource
                     'return_status' => $return?->status
                         ? Str::headline($return->status)
                         : '',
+                    'review_eligibility' => [
+                        'eligible' => (bool) ($reviewState['eligible'] ?? false),
+                        'reason' => $reviewState['reason'] ?? 'not_delivered',
+                        'has_review' => (bool) ($reviewState['has_review'] ?? false),
+                    ],
+                    'review' => $reviewState['review'] ?? null,
                     // Customer-safe progress only; internal receipt/inspection notes, restocked counts, and staff IDs remain private.
                     'return_progress' => $returnItem && $return ? [
                         'status' => $return->status,

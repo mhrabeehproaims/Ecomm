@@ -1,5 +1,7 @@
 @extends('layouts.app')
-@section('title', 'Customer Cart Items')
+@section('title', 'Cart Items | Vanthara')
+@section('page_title', 'Cart Items')
+@section('topbar_kicker', 'Commerce · Customers')
 @push('styles')
     <link href="{{ asset('assets/libs/select2/css/select2.min.css') }}" rel="stylesheet" type="text/css" />
 @endpush
@@ -7,11 +9,16 @@
 <div class="main-content">
     <div class="page-content">
         <div class="container-fluid">
-            <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                <h4 class="mb-sm-0 font-size-18">Cart Items</h4>
-                <ol class="breadcrumb m-0"><li class="breadcrumb-item"><a href="{{ route('home') }}">Dashboard</a></li><li class="breadcrumb-item active">Cart Items</li></ol>
-            </div>
-            <p class="text-muted">See the products customers currently have in their shopping bags.</p>
+            <x-admin.page-header
+                eyebrow="Commerce · Customers"
+                title="Customer Cart Items"
+                subtitle="See the products customers currently have in their shopping bags."
+                :editorial="true"
+                :breadcrumbs="[
+                    ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                    ['label' => 'Customers', 'url' => route('customers.index')],
+                    ['label' => 'Cart Items'],
+                ]" />
             @if ($errors->any())
                 <div class="alert alert-danger" role="alert"><ul class="mb-0">@foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>
             @endif

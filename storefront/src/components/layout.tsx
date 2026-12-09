@@ -5,6 +5,7 @@ import { getCategories, getProducts } from '@/lib/api';
 import { footerInformation, footerServices, mapHref, publicContact } from '@/lib/public-site';
 import { FashionHeader } from './fashion-header';
 import { MobileNavigation } from './mobile-navigation';
+import { AnalyticsPreferencesButton } from './analytics-consent';
 
 export async function Header() {
   const [categories, products] = await Promise.all([getCategories(), getProducts()]);
@@ -25,7 +26,7 @@ export function Footer() {
         <nav aria-label="Footer customer services"><h2>Customer Services</h2>{footerServices.map(link => <Link key={link.href} href={link.href}>{link.label}</Link>)}</nav>
         <section className="footer-subscribe" aria-labelledby="footer-subscribe-title"><h2 id="footer-subscribe-title">Sign up for your purchase</h2><div className="footer-email-control"><input type="email" placeholder="Enter your e-mail" aria-label="Newsletter email address" aria-describedby="newsletter-availability" disabled /><button type="button" aria-label="Newsletter subscription unavailable" disabled><ArrowRight size={21} /></button></div><p id="newsletter-availability" className="footer-availability">Newsletter sign-up is currently unavailable.</p><p className="footer-consent"><input type="checkbox" aria-label="Agree to subscription terms" disabled /><span>By clicking subscribe, you agree to the <Link href="/terms-conditions">Terms of Service</Link> and <Link href="/privacy-policy">Privacy Policy</Link>.</span></p></section>
       </div>
-      <div className="container footer-bottom"><span>©{new Date().getFullYear()} Vanthara. All Rights Reserved.</span><span>INR ₹ <span aria-hidden="true"> · </span> English</span></div>
+      <div className="container footer-bottom"><span>©{new Date().getFullYear()} Vanthara. All Rights Reserved.</span><span><AnalyticsPreferencesButton /> <span aria-hidden="true"> · </span> INR ₹ <span aria-hidden="true"> · </span> English</span></div>
     </footer>
     <MobileNavigation />
   </>;

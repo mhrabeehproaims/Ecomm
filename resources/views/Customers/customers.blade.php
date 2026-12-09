@@ -1,119 +1,133 @@
 @extends('layouts.app')
-@section('title', 'Customers')
+@section('title', 'Customers | Vanthara')
+@section('page_title', 'Customers')
+@section('topbar_kicker', 'Commerce')
 @section('content')
 
     <div class="main-content">
         <div class="page-content">
             <div class="container-fluid">
-                <!-- start page title -->
-                <div class="row">
-                    <div class="col-12">
-                        <div class="page-title-box d-sm-flex align-items-center justify-content-between">
-                            <h4 class="mb-sm-0 font-size-18">Customer Management</h4>
-
-                            <div class="page-title-right">
-                                <ol class="breadcrumb m-0">
-                                    <li class="breadcrumb-item"><a href="javascript: void(0);">Dashboard</a></li>
-                                    <li class="breadcrumb-item active">Customers</li>
-                                </ol>
-                            </div>
-
-                        </div>
-                    </div>
-                </div>
-                <!-- end page title -->
-                {{-- <div class="create-btn py-2">
-                    <button class="btn btn-light" id="create_size">Create Size</button>
-                </div> --}}
+                <x-admin.page-header
+                    eyebrow="Commerce · CRM"
+                    title="Customer Directory"
+                    subtitle="Review customer accounts, purchase history, and account status."
+                    :editorial="true"
+                    :breadcrumbs="[
+                        ['label' => 'Dashboard', 'url' => auth()->user()?->can('view-dashboard') ? route('home') : null],
+                        ['label' => 'Customers'],
+                    ]" />
 
                 <div class="row flex justify-content-center">
                     <div class="col-12">
                         <div class="card">
                             <div class="card-body">
-                                <div class="container-fluid">
-                                    <div class="row py-1">
-                                        <form action="{{ route('customers.index') }}" method="get" class="row">
-                                            {{-- @csrf is NOT needed for GET requests --}}
-                                            <div class="col-lg-3 col-md-6">
-                                                <input type="text" class="form-control" name="user_name_phone"
-                                                    placeholder="Search by name or phone"
-                                                    value="{{ request('user_name_phone') }}" required>
-                                            </div>
-                                            <div class="col-2 col-md-3 col-sm-6">
-                                                <input type="submit" class="btn btn-light" value="Search">
-
-                                                <a href="{{ route('customers.index') }}" class="btn btn-light">Clear</a>
-                                            </div>
-                                        </form>
+                                <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-3">
+                                    <form action="{{ route('customers.index') }}" method="get" class="d-flex flex-wrap align-items-center gap-2 flex-grow-1" style="max-width: 520px;">
+                                        <div class="flex-grow-1" style="min-width: 220px;">
+                                            <label for="customer-search-input" class="visually-hidden">Search customers</label>
+                                            <input type="text" id="customer-search-input" class="form-control" name="user_name_phone"
+                                                placeholder="Search name, email or phone..."
+                                                value="{{ request('user_name_phone') }}">
+                                        </div>
+                                        <button type="submit" class="btn btn-primary">Search</button>
+                                        @if (request('user_name_phone'))
+                                            <a href="{{ route('customers.index') }}" class="btn btn-light">Clear</a>
+                                        @endif
+                                    </form>
+                                    <div class="va-cell-secondary fw-medium" id="customer-directory-count">
+                                        {{ number_format($customers->total()) }} {{ \Illuminate\Support\Str::plural('customer', $customers->total()) }}
                                     </div>
                                 </div>
-                                <table id="" class="table table-bordered dt-responsive  nowrap w-100">
+                                <div class="table-responsive"><table class="table align-middle w-100">
                                     <thead>
-                                        <tr class="text-center">
-                                            <th class="text-center">#</th>
-                                            <th class="text-center">Image</th>
-                                            <th class="text-center">Name</th>
-                                            <th class="text-center">Email</th>
-                                            <th class="text-center">Phone</th>
-                                            <th class="text-center">Address</th>
-                                            <th class="text-center">City</th>
-                                            <th class="text-center">State</th>
-                                            <th class="text-center">Pin</th>
+                                        <tr>
+                                            <th>Customer</th>
+                                            <th>Phone</th>
+                                            <th>Orders</th>
+                                            @if ($canViewSpend ?? false)
+                                                <th class="text-end">Total Spent</th>
+                                            @endif
+                                            <th>Joined</th>
                                             <th class="text-center">Status</th>
-                                            <th class="text-center">Action</th>
+                                            <th class="text-end">Actions</th>
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        @foreach ($customers as $customer)
-                                            <tr class="text-center align-middle">
-                                                <td>{{ $loop->index + $customers->firstItem() }}</td>
-
+                                        @forelse ($customers as $customer)
+                                            @php
+                                                $fullName = trim(($customer->first_name ?? '') . ' ' . ($customer->last_name ?? '')) ?: 'Customer #' . $customer->customer_id;
+                                                $initials = collect(preg_split('/\s+/', $fullName, -1, PREG_SPLIT_NO_EMPTY))
+                                                    ->take(2)
+                                                    ->map(fn ($part) => strtoupper(mb_substr($part, 0, 1)))
+                                                    ->implode('') ?: 'C';
+                                            @endphp
+                                            <tr>
                                                 <td>
-                                                    @if ($customer->profile_pic)
-                                                        <img src="{{ asset('storage/CustomerImage/' . $customer->profile_pic) }}"
-                                                            alt="Profile Picture" width="50" height="50">
-                                                    @else
-                                                        No Image
-                                                    @endif
+                                                    <div class="d-flex align-items-center gap-3">
+                                                        @if ($customer->profile_pic)
+                                                            <img src="{{ asset('storage/CustomerImage/' . $customer->profile_pic) }}"
+                                                                alt="{{ $fullName }}" width="38" height="38" class="rounded-circle object-fit-cover flex-shrink-0">
+                                                        @else
+                                                            <span class="va-avatar-initials" aria-hidden="true">{{ $initials }}</span>
+                                                        @endif
+                                                        <div class="min-w-0">
+                                                            <div class="va-cell-primary">{{ $fullName }}</div>
+                                                            <div class="va-cell-secondary">{{ $customer->email ?: 'No email recorded' }}</div>
+                                                        </div>
+                                                    </div>
                                                 </td>
-                                                <td>{{ $customer->first_name . ' ' . $customer->last_name ?? '' }}</td>
-                                                <td>{{ $customer->email ?? '' }}</td>
-                                                <td>{{ $customer->phone ?? '' }}</td>
-                                                <td>{{ $customer->address ?? '' }}</td>
-                                                <td>{{ $customer->city ?? '' }}</td>
-                                                <td>{{ $customer->state ?? '' }}</td>
-                                                <td>{{ $customer->zip ?? '' }}</td>
-                                                <td>
-                                                    <div class="form-check form-switch d-flex justify-content-center">
-                                                        <input class="form-check-input switchStatus text-center"
+                                                <td class="text-nowrap">{{ $customer->phone ?: '—' }}</td>
+                                                <td class="va-tabular">{{ (int) ($customer->orders_count ?? 0) }}</td>
+                                                @if ($canViewSpend ?? false)
+                                                    <td class="text-end va-cell-amount">₹{{ number_format((float) ($customer->total_spent_amount ?? 0), 2) }}</td>
+                                                @endif
+                                                <td class="va-cell-secondary text-nowrap">{{ $customer->created_at ? $customer->created_at->format('d M Y') : '—' }}</td>
+                                                <td class="text-center">
+                                                    <div class="form-check form-switch d-flex justify-content-center mb-0">
+                                                        <input class="form-check-input switchStatus"
                                                             type="checkbox" role="switch"
+                                                            aria-label="Toggle status for {{ $fullName }}"
                                                             data-id="{{ $customer->customer_id }}"
                                                             data-url="{{ route('customer.update.status', $customer->customer_id) }}"
                                                             name="switchStatus" style="font-size: 1.1rem"
                                                             {{ $customer->status == 1 ? 'checked' : '' }}>
                                                     </div>
                                                 </td>
-                                                <td class="text-center">
+                                                <td class="text-end text-nowrap">
                                                     <a href="{{ route('customers.purchaseHistory', encrypt($customer->customer_id)) }}"
-                                                        class="btn m-0 p-1" data-name="{{ $customer->first_name }}"
+                                                        class="btn btn-sm btn-light me-1" data-name="{{ $customer->first_name }}"
                                                         title="Purchase history">
-                                                        <i class="fa fa-history" aria-hidden="true"></i>
+                                                        <i class="bx bx-history" aria-hidden="true"></i>
                                                     </a>
 
                                                     <a href="{{ route('customers.show', $customer->customer_id) }}"
-                                                        class="btn editBtn m-0 m-0 p-1"
-                                                        data-id={{ $customer->customer_id }}>
-                                                        <i class="fas fa-pencil-alt"></i></a>
-                                                    <button class="btn BtnDelete m-0 m-0 p-1"
+                                                        class="btn btn-sm btn-light editBtn me-1"
+                                                        data-id="{{ $customer->customer_id }}"
+                                                        title="View or edit customer">
+                                                        View
+                                                    </a>
+                                                    <button class="btn btn-sm BtnDelete m-0"
                                                         data-name="{{ $customer->first_name }}"
-                                                        data-id="{{ $customer->customer_id }}">
-                                                        <i class="fa fa-trash" aria-hidden="true"></i></button>
+                                                        data-id="{{ $customer->customer_id }}"
+                                                        title="Delete customer">
+                                                        <i class="bx bx-trash" aria-hidden="true"></i></button>
                                                 </td>
                                             </tr>
-                                        @endforeach
+                                        @empty
+                                            <tr>
+                                                <td colspan="{{ ($canViewSpend ?? false) ? 7 : 6 }}" class="p-0">
+                                                    <x-admin.empty-state
+                                                        icon="bx bx-group"
+                                                        title="No customers found"
+                                                        description="Try clearing your search filter or wait for customer sign-ups." />
+                                                </td>
+                                            </tr>
+                                        @endforelse
                                     </tbody>
-                                </table>
-                                {{ $customers->links() }}
+                                </table></div>
+                                <div class="mt-3">
+                                    {{ $customers->links() }}
+                                </div>
                             </div>
                         </div>
                     </div> <!-- end col -->

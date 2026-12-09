@@ -1,6 +1,7 @@
 'use client';
 
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { emitGa4Ecommerce, trackFirstPartyEvent } from '@/lib/analytics';
 import type { Product, ProductVariant } from '@/lib/contracts';
 import { money, numberOrNull, plainText, productPrice } from '@/lib/catalog';
 import { colourGallery } from '@/lib/variants';
@@ -8,6 +9,7 @@ import { mediaUrl } from '@/lib/media';
 import { ProductGallery } from './product-gallery';
 import { ProductActions } from './product-actions';
 import { Modal } from './modal';
+import { RatingBadge } from './review-stars';
 
 export function ProductExperience({ product, imageOrigin, children, compact = false }: { product: Product; imageOrigin: string; children?: ReactNode; compact?: boolean }) {
   const [selection,setSelection] = useState<{variant:ProductVariant | null;colour:number | null | undefined}>({variant:null,colour:undefined});
@@ -16,10 +18,16 @@ export function ProductExperience({ product, imageOrigin, children, compact = fa
   const paths = gallery.length ? gallery.map(image=>image.path) : [product.primary_image,...(product.images || [])].filter((v):v is string=>Boolean(v));
   const images = [...new Set(paths.map(path=>mediaUrl(imageOrigin,path,product.image_path)).filter((v):v is string=>Boolean(v)))];
   const price = selection.variant?.price ?? productPrice(product), mrp=selection.variant?.mrp ?? numberOrNull(product.mrp);
+  useEffect(() => {
+    trackFirstPartyEvent({ event_name: 'view_item', product_ref: product.product_id });
+    emitGa4Ecommerce({ event: 'view_item', currency: 'INR', value: Number(price ?? 0), items: [{ item_id: product.public_id || product.style_code || product.product_name, item_name: product.product_name, item_category: product.category, item_brand: product.brand, price: Number(price ?? 0), quantity: 1 }] });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [product.product_id]);
   const specs = Object.entries({Brand:product.brand,Category:product.category,...(product.specifications || {})}).filter(([,value])=>value);
   const stock = selection.variant?.stock ?? numberOrNull(product.stock);
   return <><ProductGallery key={String(selection.colour)} images={images} name={product.product_name} altTexts={gallery.map(image=>image.alt || product.product_name)}/><div className={compact ? 'quick-view-copy' : 'product-information'}>
     {compact && <><p className="eyebrow">{product.category}</p><h3>{product.product_name}</h3></>}
+    <RatingBadge summary={product.rating_summary} />
     {plainText(product.description) && <p className="detail-description">{plainText(product.description)}</p>}
     <div className="detail-price" aria-live="polite">{price===null ? 'Price unavailable' : money(price)}{price!==null && mrp!==null && mrp>price && <del>MRP {money(mrp)}</del>}</div>
     {product.offer?.title && <p className="offer-note">{product.offer.title}</p>}

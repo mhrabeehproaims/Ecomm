@@ -2,7 +2,9 @@
 
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { Heart, ShoppingBag } from 'lucide-react';
+import { normalizePath } from '@/lib/navigation';
 import { customerApi, CustomerClientError } from '@/lib/customer-client';
 import { shoppingKey } from '@/lib/shopping-key';
 import { loadShoppingSnapshot, invalidateShoppingSnapshot } from '@/lib/shopping-request';
@@ -56,7 +58,15 @@ export function useShoppingSummaryUpdate() { return useContext(ShoppingContext).
 
 export function BagLink({ compact = false }: { compact?: boolean }) {
   const { summary: state } = useContext(ShoppingContext);
-  return <Link href="/cart" className="header-bag" aria-label={`Your shopping bag${state ? `, ${state.cartCount} items` : ''}`}><ShoppingBag size={21} strokeWidth={1.4} aria-hidden="true" />{!compact && <span className="bag-label">Bag</span>}{state && <span className="bag-count">{state.cartCount}</span>}</Link>;
+  const active = normalizePath(usePathname()) === '/cart';
+  return <Link href="/cart" className={active ? 'header-bag is-active' : 'header-bag'} aria-current={active ? 'page' : undefined} aria-label={`Your shopping bag${state ? `, ${state.cartCount} items` : ''}`}><ShoppingBag size={20} strokeWidth={1.6} aria-hidden="true" />{!compact && <span className="bag-label">Bag</span>}{state && <span className="bag-count">{state.cartCount}</span>}</Link>;
+}
+
+export function WishlistLink() {
+  const { summary: state } = useContext(ShoppingContext);
+  const active = normalizePath(usePathname()) === '/wishlist';
+  const count = state?.wishlist.length ?? 0;
+  return <Link href="/wishlist" className={active ? 'header-wishlist is-active' : 'header-wishlist'} aria-current={active ? 'page' : undefined} aria-label={`Your wishlist${state ? `, ${count} saved` : ''}`}><Heart size={20} strokeWidth={1.6} aria-hidden="true" />{count > 0 && <span className="bag-count wishlist-count">{count}</span>}</Link>;
 }
 
 export function WishlistToggle({ product, className = '' }: { product: { product_id: string; product_name: string; category?: string | null; public_id?: string | null }; className?: string }) {

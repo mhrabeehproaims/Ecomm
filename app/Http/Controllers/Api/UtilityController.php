@@ -26,6 +26,7 @@ class UtilityController extends Controller
         }
         $prods = Product::forCatalog()->where('category_id', $categ_id)->get();
         \App\Models\OfferZone::preloadForProducts($prods);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($prods);
         $products = ProductResource::collection($prods);
 
         return response()->json([
@@ -38,6 +39,7 @@ class UtilityController extends Controller
     {
         $prods = Product::forCatalog()->where('sub_category_id', $sub_categ_id)->get();
         \App\Models\OfferZone::preloadForProducts($prods);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($prods);
         $products = ProductResource::collection($prods);
 
         return response()->json([
@@ -50,6 +52,7 @@ class UtilityController extends Controller
     {
         $prods = Product::forCatalog()->where('brand_id', $brand_id)->get();
         \App\Models\OfferZone::preloadForProducts($prods);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($prods);
         $products = ProductResource::collection($prods);
 
         return response()->json([
@@ -79,6 +82,7 @@ class UtilityController extends Controller
             return $product;
         });
         \App\Models\OfferZone::preloadForProducts($products);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($products);
 
         return response()->json([
             'status' => 'success',

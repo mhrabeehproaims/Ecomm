@@ -29,6 +29,7 @@ class WishlistController extends Controller
 
         $products = Product::forCatalog()->whereIn('product_id', $wishlist_items)->get();
         \App\Models\OfferZone::preloadForProducts($products);
+        app(\App\Services\Reviews\ProductReviewService::class)->preloadSummariesForProducts($products);
 
         return response()->json([
             'status' => 'success',

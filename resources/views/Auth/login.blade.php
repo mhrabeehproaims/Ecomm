@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="utf-8" />
-    <title>Login | Vantara</title>
+    <title>Sign In | Vanthara</title>
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Sign in to your Vantara commerce workspace.">
     <link rel="shortcut icon" href="{{ asset('assets/logo/vantara_favicon.png') }}">
@@ -81,7 +81,7 @@
                     </div>
                 </form>
 
-                <p class="auth-copyright">&copy; <script>document.write(new Date().getFullYear())</script> Vantara. Crafted by SVIMERS.</p>
+                <p class="auth-copyright">&copy; <script>document.write(new Date().getFullYear())</script> Vanthara. All rights reserved.</p>
             </div>
         </section>
     </main>
